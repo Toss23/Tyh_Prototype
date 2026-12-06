@@ -132,6 +132,8 @@ function equipItem(id) {
     if (state.weapon !== item.type) initWeapon(item.type);
     log(`⚙️ Экипировано: ${WEAPONS[item.type].name}`, 'info');
   }
+  // Кестон-эффекты предмета применяются через пересчёт статов
+  recalcStats();
   clampHp();
   renderAll();
 }
@@ -174,11 +176,12 @@ function sellItem(id) {
   const item = state.inventory[idx];
   const gold = sellValue(item);
   state.gold += gold;
-  if (state.equipped === id) { state.equipped = null; clampHp(); }
+  if (state.equipped === id) { state.equipped = null; recalcStats(); clampHp(); }
   state.inventory.splice(idx, 1);
   log(`💰 Продано: +${gold}💰`, 'loot');
   renderInventory();
   renderSkills();
+  renderTree(); // дерево показывает владение предмета — после продажи надо обновить
   updateUI();
 }
 

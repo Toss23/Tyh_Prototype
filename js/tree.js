@@ -121,38 +121,47 @@ function renderTree() {
     });
   });
 
+  // Ключевой нод, данный экипированным предметом, считается активным
+  const itemKs = getEquippedKeystone();
   TREE.forEach(n => {
     const pos = nodePos(n);
     const rank = state.nodeRanks[n.id] || 0;
+    const fromItem = !!itemKs && itemKs.id === n.id && rank < n.maxRank;
     const maxed = rank >= n.maxRank;
+    const active = maxed || fromItem;
     const available = !maxed && canRankUp(n);
     const color = branchColor(n.branch);
-    const g = svgEl('g', { class: `node ${maxed ? 'maxed' : available ? 'available' : 'locked'}`, transform: `translate(${pos.x}, ${pos.y})` });
+    const g = svgEl('g', { class: `node ${active ? 'maxed' : available ? 'available' : 'locked'}`, transform: `translate(${pos.x}, ${pos.y})` });
     const big = n.id === 'start' || n.type === 'keystone' || n.type === 'notable';
     const r = nodeRadius(n);
     const circle = svgEl('circle', {
       r: r,
-      fill: maxed ? color : (available ? '#1c1c35' : '#0a0a15'),
+      fill: active ? color : (available ? '#1c1c35' : '#0a0a15'),
       stroke: color,
-      'stroke-width': maxed ? 3 : 2,
-      opacity: maxed ? 1 : (available ? 1 : 0.4),
+      'stroke-width': active ? 3 : 2,
+      opacity: active ? 1 : (available ? 1 : 0.4),
     });
     g.appendChild(circle);
     // Декор типов: Notable — пунктирный обвод, Keystone — двойной толстый обод
     if (n.type === 'notable') {
-      g.appendChild(svgEl('circle', { r: r + 5, fill: 'none', stroke: color, 'stroke-width': 1.5, 'stroke-dasharray': '4 3', opacity: maxed || available ? 0.8 : 0.35 }));
+      g.appendChild(svgEl('circle', { r: r + 5, fill: 'none', stroke: color, 'stroke-width': 1.5, 'stroke-dasharray': '4 3', opacity: active || available ? 0.8 : 0.35 }));
     }
     if (n.type === 'keystone') {
-      g.appendChild(svgEl('circle', { r: r + 6, fill: 'none', stroke: color, 'stroke-width': 3, opacity: maxed || available ? 0.95 : 0.4 }));
-      g.appendChild(svgEl('circle', { r: r + 12, fill: 'none', stroke: color, 'stroke-width': 1, opacity: maxed || available ? 0.6 : 0.25 }));
+      g.appendChild(svgEl('circle', { r: r + 6, fill: 'none', stroke: color, 'stroke-width': 3, opacity: active || available ? 0.95 : 0.4 }));
+      g.appendChild(svgEl('circle', { r: r + 12, fill: 'none', stroke: color, 'stroke-width': 1, opacity: active || available ? 0.6 : 0.25 }));
     }
-    const text = svgEl('text', { 'text-anchor': 'middle', 'dominant-baseline': 'middle', 'font-size': n.type === 'keystone' ? 26 : big ? 20 : 18, opacity: maxed || available ? 1 : 0.5 });
+    const text = svgEl('text', { 'text-anchor': 'middle', 'dominant-baseline': 'middle', 'font-size': n.type === 'keystone' ? 26 : big ? 20 : 18, opacity: active || available ? 1 : 0.5 });
     text.textContent = n.emoji;
     g.appendChild(text);
     if (n.maxRank > 1) {
       const rankText = svgEl('text', { 'text-anchor': 'middle', y: r + 13, 'font-size': 12, fill: maxed ? '#10b981' : available ? '#ffb800' : '#9494a8' });
       rankText.textContent = `${rank}/${n.maxRank}`;
       g.appendChild(rankText);
+    }
+    if (fromItem) {
+      const badge = svgEl('text', { 'text-anchor': 'middle', y: r + 14, 'font-size': 11, fill: '#ffd700' });
+      badge.textContent = 'из предмета';
+      g.appendChild(badge);
     }
     g.addEventListener('mouseenter', e => showNodeTip(n, e));
     g.addEventListener('mousemove', moveNodeTip);
@@ -170,12 +179,14 @@ function showNodeTip(n, evt) {
   const tip = document.getElementById('nodeTip');
   if (!tip) return;
   const owned = (state.nodeRanks[n.id] || 0) >= n.maxRank;
+  const ksItem = getEquippedKeystone();
+  const fromItem = !owned && !!ksItem && ksItem.id === n.id;
   const typeName = n.type === 'keystone' ? 'Ключевой' : n.type === 'notable' ? 'Значимый' : '';
   let html = `<div class="nt-head"><span class="nt-name" style="color:${branchColor(n.branch)}">${n.emoji} ${n.name}</span>`;
   if (typeName) html += `<span class="nt-type nt-${n.type}">${typeName}</span>`;
   html += `</div><div class="nt-desc">${n.desc.replace(/^Keystone:\s*/, '')}</div>`;
   if (n.type === 'keystone') {
-    html += `<div class="nt-state${owned ? ' on' : ''}">${owned ? '✓ Активен — эффект применён' : 'Не взят'}</div>`;
+    html += `<div class="nt-state${owned || fromItem ? ' on' : ''}">${owned ? '✓ Активен — эффект применён' : fromItem ? '✓ Активен — владение предмета (снимется при снятии)' : 'Не взят'}</div>`;
   }
   tip.innerHTML = html;
   tip.style.display = 'block';
