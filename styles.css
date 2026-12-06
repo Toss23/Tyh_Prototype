@@ -980,6 +980,18 @@ h3 {
   .combat-log { height: 110px; font-size: 0.75rem; }
   .skill-item { font-size: 0.78rem; padding: 6px 8px; }
   .tree-hint { font-size: 0.72rem; }
+  /* Телефон: HP врага прибито к верху экрана */
+  .dummy-hp-bar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 150;
+    margin: 0; border-radius: 0;
+    background: #14142b;
+    padding: 6px 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  }
+  body { padding-top: 58px; }
+  /* Телефон: увеличенная зона тапа чекбоксов (навыки, автопродажа) */
+  .skill-item input[type=checkbox],
+  .autosell input[type=checkbox] { width: 24px; height: 24px; }
 }
 
 /* ===== Тосты: уведомления справа снизу ===== */
