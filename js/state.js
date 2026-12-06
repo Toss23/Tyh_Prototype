@@ -119,8 +119,23 @@ function loadState() {
     state.dummy = data.dummy || newDummy(state.dummyLevel);
     state.dead = !!data.dead;
     state.inventory = data.inventory || [];
+    // Старые сейвы могли содержать до 20 предметов — сетка теперь 4x3, лишнее продаётся
+    if (state.inventory.length > TUNING.maxInventory) {
+      const extra = state.inventory.slice(TUNING.maxInventory);
+      state.inventory = state.inventory.slice(0, TUNING.maxInventory);
+      let refund = 0;
+      for (const it of extra) { refund += 10 * it.level * RARITY_TIERS[it.rarity].tier; if (state.equipped === it.id) state.equipped = null; }
+      if (refund) state.gold = (state.gold || 0) + refund;
+    }
     state.equipped = data.equipped || null;
     if (state.equipped && !state.inventory.find(i => i.id === state.equipped)) state.equipped = null;
+    // Миграция: старые предметы без тиров получают случайные тиры (значения не меняются)
+    for (const it of state.inventory) {
+      if (!it.statTiers) {
+        it.statTiers = {};
+        for (const k in it.baseStats) it.statTiers[k] = rollTier(it.rarity);
+      }
+    }
     state.gold = data.gold || 0;
     const savedRanks = data.nodeRanks || { start: 1 };
     state.nodeRanks = { start: 1 };

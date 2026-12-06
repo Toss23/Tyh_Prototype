@@ -66,8 +66,10 @@
     <section class="panel battle-panel tab-page active" id="page-combat">
       <div class="dummy-header">
         <button class="dummy-nav" id="prevDummy">◀</button>
-        <span>Манекен <strong>ур. <span id="dummyLevel">1</span></strong></span>
-        <span id="dummyRegen" class="dummy-regen"></span>
+        <div class="dummy-title">
+          <span>Манекен <strong>ур. <span id="dummyLevel">1</span></strong></span>
+          <span id="dummyRegen" class="dummy-regen"></span>
+        </div>
         <button class="dummy-nav" id="nextDummy">▶</button>
       </div>
 
@@ -104,9 +106,6 @@
     </section>
 
     <section class="panel side-panel tab-page" id="page-inventory">
-      <h2>Оружие</h2>
-      <div class="equipped-info" id="equippedInfo">Экипировано: базовое</div>
-      <div class="weapon-list" id="weaponList"></div>
       <div class="resource-line">💰 <span id="gold">0</span></div>
       <div class="autosell">
         <label><input type="checkbox" id="autosellEnabled"> Автопродажа</label>
@@ -119,13 +118,17 @@
         </select>
       </div>
       <h2>Инвентарь</h2>
-      <div class="inventory" id="inventory"><em>Пусто</em></div>
+      <div class="inv-layout">
+        <div class="inv-grid" id="inventory"></div>
+        <div class="inv-detail" id="itemDetail"><div class="inv-detail-empty">Выберите предмет в инвентаре</div></div>
+      </div>
     </section>
   </div>
 </div>
 
 <div class="node-tip" id="nodeTip"></div>
 <div class="node-tip" id="statTip"></div>
+<div class="toasts" id="toasts"></div>
 
 <script src="js/data.js"></script>
 <script src="js/tree-layout.js"></script>

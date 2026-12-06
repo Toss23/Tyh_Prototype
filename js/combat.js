@@ -32,7 +32,12 @@ function tick(now) {
   const d = state.dummy;
   p.mana = Math.min(getMaxMana(), p.mana + getManaRegen() * dt);
   const hpRegen = getHpRegen();
-  if (hpRegen > 0) p.hp = Math.min(getMaxHp(), p.hp + hpRegen * dt);
+  if (hasKeystone('w_x1')) {
+    // Кровавые весы: выше 50% HP реген вытягивает здоровье до 50%, ниже — ×2
+    const half = getMaxHp() * 0.5;
+    if (p.hp > half) p.hp = Math.max(half, p.hp - hpRegen * dt);
+    else p.hp = Math.min(getMaxHp(), p.hp + hpRegen * 2 * dt);
+  } else if (hpRegen > 0) p.hp = Math.min(getMaxHp(), p.hp + hpRegen * dt);
 
   const dRegen = dummyRegen();
   if (dRegen > 0 && d.hp > 0) d.hp = Math.min(d.maxHp, d.hp + dRegen * dt);
@@ -43,9 +48,9 @@ function tick(now) {
     const basic = state.skills[0];
     if (basic) {
       if (hasKeystone('w_K1')) {
-        // Кровавый контракт: атака стоит 30% стоимости HP, но не ниже 1 HP
+        // Кровавый контракт: атака стоит 30% стоимости HP; срабатывает, только если после оплаты останется ≥1 HP
         const hpCost = Math.max(1, Math.round(getSkillCost(basic) * 0.3));
-        if (p.hp > hpCost) { p.hp = Math.max(1, p.hp - hpCost); dealDamage(basic.multiplier, null); }
+        if (p.hp - hpCost >= 1) { p.hp -= hpCost; dealDamage(basic.multiplier, null); }
       } else {
         const cost = getSkillCost(basic);
         if (p.mana >= cost) { p.mana -= cost; dealDamage(basic.multiplier, null); }
@@ -59,7 +64,7 @@ function tick(now) {
     if (!s.enabled || s.cooldownRemaining > 0) continue;
     if (hasKeystone('w_K1')) {
       const hpCost = Math.max(1, Math.round(s.manaCost * 0.3));
-      if (p.hp > hpCost) { p.hp = Math.max(1, p.hp - hpCost); s.cooldownRemaining = s.cooldown; dealDamage(s.multiplier, s); }
+      if (p.hp - hpCost >= 1) { p.hp -= hpCost; s.cooldownRemaining = s.cooldown; dealDamage(s.multiplier, s); }
     } else if (p.mana >= s.manaCost) {
       p.mana -= s.manaCost;
       s.cooldownRemaining = s.cooldown;
@@ -95,18 +100,18 @@ function dealDamage(multiplier, skill, isEcho) {
   const p = state.player, d = state.dummy;
   let dmg = getDamage() * multiplier * (1 + p.clickBuff);
   // Ярость раненого (w_K2): чем меньше HP, тем сильнее удар — до +100% на 1 HP
-  if (hasKeystone('w_K2')) {
-    const ratio = p.hp / Math.max(1, getMaxHp());
-    if (ratio < 0.5) dmg *= 1 + (0.5 - ratio) * 2;
-  }
+  if (hasKeystone('w_K2')) dmg *= 1 + (1 - p.hp / Math.max(1, getMaxHp()));
+  // Эскалация (r_x1): каждый удар +10% урона, сброс при крите
+  if (hasKeystone('r_x1')) dmg *= 1 + (state.escStacks || 0) * 0.1;
   let isCrit;
   if (hasKeystone('r_K2')) {
-    // Ритм ассасина: каждый пятый удар — гарантированный крит
+    // Ритм ассасина: каждый 3-й удар — гарантированный крит (шанс уже ушёл в крит. урон)
     state.hitCounter = (state.hitCounter || 0) + 1;
-    isCrit = state.hitCounter % 5 === 0 || Math.random() < getCritChance();
+    isCrit = state.hitCounter % 3 === 0;
   } else {
     isCrit = Math.random() < getCritChance();
   }
+  if (hasKeystone('r_x1')) state.escStacks = isCrit ? 0 : (state.escStacks || 0) + 1;
   if (isCrit) dmg *= getCritDamage();
   // Арканический перепол (m_K1): сливаем 20% текущей маны и превращаем в 500% макс. маны урона
   if (hasKeystone('m_K1') && p.mana > 0) {
@@ -116,6 +121,8 @@ function dealDamage(multiplier, skill, isEcho) {
   d.hp = Math.max(0, d.hp - dmg);
   const leech = getHpLeech();
   if (leech > 0) p.hp = Math.min(getMaxHp(), p.hp + dmg * leech);
+  // Сердце чародея (m_x1): вампиризм восстанавливает и ману
+  if (leech > 0 && hasKeystone('m_x1')) p.mana = Math.min(getMaxMana(), p.mana + dmg * leech);
   p.clickBuff = Math.max(0, p.clickBuff - TUNING.clickBuffDecayPerHit);
   p.xp += dmg;
   state.gold += Math.max(1, Math.round(dmg * TUNING.goldPerDamage));
@@ -134,8 +141,8 @@ function dealDamage(multiplier, skill, isEcho) {
     log(`💥 Манекен разрушен — новый ур. ${oldLevel}`, 'reward');
     state.dummy = newDummy(oldLevel);
   }
-  // Двойной клык (r_K1): 25% шанс доп. удара на 50% урона (без цепочки эхо-эхо)
-  if (!isEcho && hasKeystone('r_K1') && Math.random() < 0.25) dealDamage(multiplier * 0.5, skill, true);
+  // Двойной клык (r_K1): 50% шанс доп. удара на 50% урона (без цепочки эхо-эхо)
+  if (!isEcho && hasKeystone('r_K1') && Math.random() < 0.5) dealDamage(multiplier * 0.5, skill, true);
 }
 
 function checkLevelUp() {
@@ -149,6 +156,7 @@ function checkLevelUp() {
     p.baseMaxHp += 10;
     p.hp = getMaxHp();
     log(`⭐ Уровень ${p.level}! +1 очко`, 'level');
+    showToast(`⭐ Уровень ${p.level}! <span class="toast-dim">+1 очко</span>`, '#ffd700');
     leveled = true;
   }
   if (p.level >= TUNING.maxLevel) p.xp = Math.min(p.xp, p.xpNeeded);
@@ -185,14 +193,16 @@ function rollLootByDamage(dmg) {
   }
 
   const item = createWeaponItem(weaponType, chosen);
-  state.inventory.push(item);
-  if (state.inventory.length > TUNING.maxInventory) {
-    const idx = state.inventory.findIndex(i => i.id !== state.equipped);
-    const removed = state.inventory.splice(idx >= 0 ? idx : 0, 1)[0];
-    if (state.equipped === removed.id) { state.equipped = null; clampHp(); }
-    if (removed) log(`⚠️ Инвентарь переполнен — убран предмет`, 'info');
+  // Инвентарь полон — новый предмет сразу продаётся
+  if (state.inventory.length >= TUNING.maxInventory) {
+    const goldGain = sellValue(item);
+    state.gold += goldGain;
+    log(`🎒 Инвентарь полон — ${RARITY_TIERS[chosen].emoji} ${WEAPONS[weaponType].name} продан за ${goldGain}💰`, 'loot');
+    return;
   }
+  state.inventory.push(item);
   log(`${RARITY_TIERS[chosen].emoji} Дроп: ${WEAPONS[weaponType].name} (${RARITY_TIERS[chosen].name})`, 'loot');
+  showToast(`${RARITY_TIERS[chosen].emoji} ${WEAPONS[weaponType].name} · <span style="color:${RARITY_TIERS[chosen].color}">${RARITY_TIERS[chosen].name}</span>`, RARITY_TIERS[chosen].color);
   renderInventory();
 }
 
@@ -230,32 +240,16 @@ function manualCast(idx) {
   const p = state.player;
   const cost = getSkillCost(s);
   if (hasKeystone('w_K1')) {
-    // Кровавый контракт: заклинание стоит 30% стоимости HP, не ниже 1 HP
+    // Кровавый контракт: заклинание стоит 30% стоимости HP; нужно ≥1 HP после оплаты
     const hpCost = Math.max(1, Math.round(cost * 0.3));
-    if (p.hp <= hpCost) return;
-    p.hp = Math.max(1, p.hp - hpCost);
+    if (p.hp - hpCost < 1) return;
+    p.hp -= hpCost;
   } else {
     if (p.mana < cost) return;
     p.mana -= cost;
   }
   if (s.cooldown > 0) s.cooldownRemaining = s.cooldown;
   dealDamage(s.multiplier, s);
-}
-
-function switchWeapon(weaponId) {
-  if (state.weapon === weaponId) return;
-  if (state.equipped) {
-    const eq = state.inventory.find(i => i.id === state.equipped);
-    if (eq && eq.type !== weaponId) {
-      state.equipped = null;
-      log('⚙️ Экипировка снята (смена типа)', 'info');
-    }
-  }
-  initWeapon(weaponId);
-  state.attackTimer = 0;
-  clampHp();
-  log(`Смена оружия: ${WEAPONS[weaponId].name}`, 'info');
-  renderAll();
 }
 
 function switchDummy(delta) {

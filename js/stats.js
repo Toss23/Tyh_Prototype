@@ -17,17 +17,30 @@ function getAttackSpeed() {
   const base = p.baseAttackSpeed + getTotalAgi() * 0.02 + p.bonuses.attackSpeed + getItemStat('attackSpeed');
   return base * (1 + p.bonuses.speedMult);
 }
-function getCritChance() { return state.player.baseCritChance + state.player.bonuses.critChance + getItemStat('critChance'); }
-function getCritDamage() { return state.player.baseCritDamage + getTotalInt() * 0.02 + state.player.bonuses.critDamage + getItemStat('critDamage'); }
+function getRawCritChance() { return state.player.baseCritChance + state.player.bonuses.critChance + getItemStat('critChance'); }
+function getCritChance() { return hasKeystone('r_K2') ? 0 : getRawCritChance(); }
+function getCritDamage() {
+  let d = state.player.baseCritDamage + getTotalInt() * 0.02 + state.player.bonuses.critDamage + getItemStat('critDamage');
+  // Ритм ассасина: весь шанс крита уходит в крит. урон ×10 (0.05 → +0.5)
+  if (hasKeystone('r_K2')) d += getRawCritChance() * 10;
+  return d;
+}
 function getMaxHp() {
   const p = state.player;
   const base = p.baseMaxHp + getTotalStr() * 10 + p.bonuses.flatMaxHp + getItemStat('flatMaxHp');
   return Math.round(base * (1 + p.bonuses.hpMult));
 }
-function hasKeystone(id) { return (state.nodeRanks[id] || 0) >= 1; }
+function hasKeystone(id) {
+  if ((state.nodeRanks[id] || 0) >= 1) return true;
+  const ks = getEquippedKeystone();
+  return !!ks && ks.id === id;
+}
 function getMaxMana() {
   if (hasKeystone('w_K1')) return 0; // Кровавый контракт: мана мертва, всё платим здоровьем
-  return state.player.baseMaxMana + state.player.bonuses.maxMana;
+  let m = state.player.baseMaxMana + state.player.bonuses.maxMana;
+  // Сердце чародея: макс. мана −30%
+  if (hasKeystone('m_x1')) m = Math.round(m * 0.7);
+  return m;
 }
 function getManaRegen() { return state.player.baseManaRegen + state.player.bonuses.manaRegen + getItemStat('manaRegen'); }
 function getHpRegen() { return state.player.bonuses.hpRegen + getItemStat('hpRegen'); }
@@ -73,4 +86,7 @@ function recalcStats() {
     if (!node) continue;
     for (let r = 0; r < state.nodeRanks[id]; r++) applyEffect(node.effect || {});
   }
+  // Кестон-стат с экипированного предмета (статические эффекты кестона)
+  const ks = getEquippedKeystone();
+  if (ks) applyEffect(ks.effect || {});
 }

@@ -157,7 +157,7 @@ function showNodeTip(n, evt) {
   const tip = document.getElementById('nodeTip');
   if (!tip) return;
   const owned = (state.nodeRanks[n.id] || 0) >= n.maxRank;
-  const typeName = n.type === 'keystone' ? 'Keystone' : n.type === 'notable' ? 'Notable' : '';
+  const typeName = n.type === 'keystone' ? 'Ключевой' : n.type === 'notable' ? 'Значимый' : '';
   let html = `<div class="nt-head"><span class="nt-name" style="color:${branchColor(n.branch)}">${n.emoji} ${n.name}</span>`;
   if (typeName) html += `<span class="nt-type nt-${n.type}">${typeName}</span>`;
   html += `</div><div class="nt-desc">${n.desc.replace(/^Keystone:\s*/, '')}</div>`;

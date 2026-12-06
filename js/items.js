@@ -20,6 +20,38 @@ function rollStat(statKey, mult) {
   return (min + Math.random() * (max - min)) * mult;
 }
 
+// Тир стата: T1 (лучший) .. T10 (худший), веса зависят от редкости предмета
+function rollTier(rarityKey) {
+  const w = TIER_WEIGHTS[rarityKey];
+  const total = w.reduce((a, b) => a + b, 0);
+  let r = Math.random() * total;
+  for (let t = 1; t <= 10; t++) {
+    r -= w[t];
+    if (r <= 0) return t;
+  }
+  return 10;
+}
+
+function rollStatWithTier(statKey, rarityKey) {
+  const tier = rollTier(rarityKey);
+  return { tier, value: rollStat(statKey, TIER_MULT[tier]) };
+}
+
+// Кестон-стат: 1% шанс на легендарном и выше. Фиксируется при дропе
+// и не меняется при реролле (выбирается детерминированно по id предмета).
+const KEYSTONE_CHANCE = 0.01;
+const TREE_KEYSTONES = TREE.filter(n => n.type === 'keystone');
+
+function getItemKeystone(item) {
+  if (!item || !item.keystone || !TREE_KEYSTONES.length) return null;
+  return TREE_KEYSTONES[((item.id % TREE_KEYSTONES.length) + TREE_KEYSTONES.length) % TREE_KEYSTONES.length];
+}
+
+function getEquippedKeystone() {
+  if (!state.equipped) return null;
+  return getItemKeystone(state.inventory.find(i => i.id === state.equipped));
+}
+
 function createWeaponItem(weaponType, rarityKey) {
   const rarity = RARITY_TIERS[rarityKey];
   const pool = [...WEAPON_STAT_POOL[weaponType]];
@@ -29,14 +61,51 @@ function createWeaponItem(weaponType, rarityKey) {
   }
   const chosen = pool.slice(0, rarity.statCount);
   const stats = {};
-  chosen.forEach(k => stats[k] = rollStat(k, rarity.mult));
-  return { id: state.nextItemId++, type: weaponType, rarity: rarityKey, level: 1, baseStats: stats };
+  const statTiers = {};
+  chosen.forEach(k => {
+    const rolled = rollStatWithTier(k, rarityKey);
+    stats[k] = rolled.value;
+    statTiers[k] = rolled.tier;
+  });
+  const item = { id: state.nextItemId++, type: weaponType, rarity: rarityKey, level: 1, baseStats: stats, statTiers };
+  if (rarity.tier >= 4 && Math.random() < KEYSTONE_CHANCE) {
+    item.keystone = true;
+    const ks = getItemKeystone(item);
+    log(`✨ Владение «${ks.emoji} ${ks.name}»!`, 'loot');
+  }
+  return item;
 }
 
 function upgradeCost(item) { return Math.round(50 * Math.pow(item.level, 1.5) * RARITY_TIERS[item.rarity].tier); }
 // Реролл дорожает с каждым использованием: 30 × уровень × тир × (1 + число рероллов)
 function rerollCost(item) { return 30 * item.level * RARITY_TIERS[item.rarity].tier * (1 + (item.rerolls || 0)); }
 function sellValue(item) { return 10 * item.level * RARITY_TIERS[item.rarity].tier; }
+function itemLevelCap(item) { return RARITY_TIERS[item.rarity].levelCap; }
+
+// Стоимость покупки N уровней подряд (с учётом лимита уровня)
+function bulkUpgradeCost(item, times) {
+  const cap = itemLevelCap(item);
+  let cost = 0, bought = 0;
+  for (let i = 0; i < times && item.level + bought < cap; i++) {
+    cost += upgradeCost({ ...item, level: item.level + bought });
+    bought++;
+  }
+  return { cost, bought };
+}
+
+// Пакетная прокачка: покупает максимум из N уровней в рамках золота и лимита
+function upgradeItemBulk(id, times) {
+  const item = state.inventory.find(i => i.id === id);
+  if (!item) return;
+  const { cost, bought } = bulkUpgradeCost(item, times);
+  if (bought === 0 || state.gold < cost) return;
+  state.gold -= cost;
+  item.level += bought;
+  log(`⬆️ ${WEAPONS[item.type].name} → Ур.${item.level} (+${bought})`, 'level');
+  renderInventory();
+  renderSkills();
+  updateUI();
+}
 
 function equipItem(id) {
   const item = state.inventory.find(i => i.id === id);
@@ -54,16 +123,7 @@ function equipItem(id) {
 }
 
 function upgradeItem(id) {
-  const item = state.inventory.find(i => i.id === id);
-  if (!item) return;
-  const cost = upgradeCost(item);
-  if (state.gold < cost) return;
-  state.gold -= cost;
-  item.level++;
-  log(`⬆️ ${WEAPONS[item.type].name} → Ур.${item.level}`, 'level');
-  renderInventory();
-  renderSkills();
-  updateUI();
+  upgradeItemBulk(id, 1);
 }
 
 function rerollItem(id) {
@@ -80,8 +140,14 @@ function rerollItem(id) {
   }
   const chosen = pool.slice(0, rarity.statCount);
   const newStats = {};
-  chosen.forEach(k => newStats[k] = rollStat(k, rarity.mult));
+  const newTiers = {};
+  chosen.forEach(k => {
+    const rolled = rollStatWithTier(k, item.rarity);
+    newStats[k] = rolled.value;
+    newTiers[k] = rolled.tier;
+  });
   item.baseStats = newStats;
+  item.statTiers = newTiers;
   item.rerolls = (item.rerolls || 0) + 1;
   log(`🎲 Перероллено: ${WEAPONS[item.type].name} (след. реролл: ${fmt(rerollCost(item))}💰)`, 'skill');
   renderInventory();

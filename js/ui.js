@@ -1,7 +1,6 @@
 // ===== UI: панели героя, навыки, инвентарь, лог, цифры урона =====
 // ===== Рендер =====
 function renderAll() {
-  renderWeaponList();
   renderSkills();
   renderInventory();
   renderTree();
@@ -10,21 +9,160 @@ function renderAll() {
 
 function fmt(n) { return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
 
-function updateInventoryButtons() {
-  document.querySelectorAll('.inv-item').forEach(el => {
-    const id = parseInt(el.dataset.id);
-    const item = state.inventory.find(i => i.id === id);
-    if (!item) return;
-    const upBtn = el.querySelector('[data-action="upgrade"]');
-    const reBtn = el.querySelector('[data-action="reroll"]');
-    if (upBtn) upBtn.disabled = state.gold < upgradeCost(item);
-    if (reBtn) reBtn.disabled = state.gold < rerollCost(item);
+// ===== Тосты: всплывающие уведомления справа снизу =====
+function showToast(html, color) {
+  const box = document.getElementById('toasts');
+  if (!box) return;
+  while (box.children.length >= 5) box.removeChild(box.firstChild);
+  const el = document.createElement('div');
+  el.className = 'toast';
+  if (color) el.style.borderLeftColor = color;
+  el.innerHTML = html;
+  box.appendChild(el);
+  setTimeout(() => el.remove(), 3300);
+}
+
+// ===== Инвентарь: сетка 4x3 + панель предмета =====
+let invSelectedId = null;
+
+const STAT_ICONS = {
+  damage: '⚔️', flatMaxHp: '❤️', str: '💪', agi: '🏃', int: '🧠',
+  critChance: '💥', critDamage: '💢', attackSpeed: '⚡', manaRegen: '💧',
+  attackCostReducePct: '🔽', hpRegen: '🩹', hpLeech: '🩸',
+};
+
+const STAT_SHORT = {
+  damage: 'Урон', flatMaxHp: 'Макс. HP', str: 'СИЛ', agi: 'ЛОВ', int: 'ИНТ',
+  critChance: 'Крит шанс', critDamage: 'Крит урон', attackSpeed: 'Скор. атаки',
+  manaRegen: 'Реген маны', attackCostReducePct: 'Стоимость атаки', hpRegen: 'Реген HP', hpLeech: 'Вампиризм',
+};
+
+function renderInventory() {
+  const container = document.getElementById('inventory');
+  if (!container) return;
+  let html = '';
+  for (let i = 0; i < TUNING.maxInventory; i++) {
+    const item = state.inventory[i];
+    if (!item) { html += '<div class="inv-cell empty"></div>'; continue; }
+    const r = RARITY_TIERS[item.rarity];
+    const w = WEAPONS[item.type];
+    const isEq = state.equipped === item.id;
+    const icons = Object.keys(item.baseStats).map(k =>
+      `<span title="${STAT_SHORT[k] || k} · T${(item.statTiers && item.statTiers[k]) || 7}">${STAT_ICONS[k] || '❔'}</span>`).join('');
+    html += `
+      <div class="inv-cell ${invSelectedId === item.id ? 'selected' : ''} ${isEq ? 'equipped' : ''}"
+           style="--rarity-color:${r.color}" data-id="${item.id}" title="${r.name} ${w.name}">
+        ${isEq ? '<span class="inv-eq-mark">✓</span>' : ''}
+        <div class="inv-cell-emoji">${r.emoji}${w.emoji}</div>
+        <div class="inv-cell-name">${w.name} <span class="inv-cell-lvl">Ур.${item.level}</span></div>
+        <div class="inv-cell-stats">${icons}</div>
+      </div>`;
+  }
+  container.innerHTML = html;
+  container.querySelectorAll('.inv-cell[data-id]').forEach(el => {
+    el.addEventListener('click', () => {
+      invSelectedId = parseInt(el.dataset.id);
+      renderInventory();
+    });
   });
+  renderDetail();
+}
+
+function renderDetail() {
+  const box = document.getElementById('itemDetail');
+  if (!box) return;
+  const item = state.inventory.find(i => i.id === invSelectedId);
+  if (!item) {
+    box.innerHTML = '<div class="inv-detail-empty">Выберите предмет в инвентаре</div>';
+    return;
+  }
+  const r = RARITY_TIERS[item.rarity];
+  const w = WEAPONS[item.type];
+  const isEq = state.equipped === item.id;
+  const stats = itemStats(item);
+  const tierOf = k => (item.statTiers && item.statTiers[k]) || 7;
+  // Сортировка ячеек по тирам: T1 — лучшие, сверху вниз до T10
+  const rows = Object.entries(stats)
+    .sort((a, b) => tierOf(a[0]) - tierOf(b[0]))
+    .map(([k, v]) => {
+      const tier = tierOf(k);
+      return `<div class="st-cell tier-bg-${tier <= 3 ? 'high' : tier <= 6 ? 'mid' : 'low'}">
+      <span class="st-cell-name">${STAT_ICONS[k] || '❔'} ${STAT_SHORT[k] || k}</span>
+      <span class="st-cell-val"><b>${formatStatValue(k, v)}</b><i class="st-tier">T${tier}</i></span>
+    </div>`;
+    }).join('');
+  const ks = getItemKeystone(item);
+  const ksRow = ks
+    ? `<div class="inv-detail-keystone" title="${ks.desc}">
+        <span class="ks-tag">Владение</span>
+        <span class="ks-name">${ks.emoji} «${ks.name}»</span>
+      </div>`
+    : '';
+  const cap = itemLevelCap(item);
+  const atCap = item.level >= cap;
+  const uc = upgradeCost(item);
+  const rc = rerollCost(item);
+  const sv = sellValue(item);
+  const b1 = bulkUpgradeCost(item, 1);
+  const b10 = bulkUpgradeCost(item, 10);
+  const b100 = bulkUpgradeCost(item, 100);
+  const isArtifact = cap === Infinity;
+  const upHtml = atCap
+    ? `<button data-act="upgrade" disabled>⬆️ MAX ур.</button>`
+    : `<div class="upg-row">
+        <button data-act="upgrade" data-times="1" ${state.gold < b1.cost ? 'disabled' : ''}>⬆️ ×1 · ${fmt(b1.cost)}💰</button>
+        ${isArtifact ? `
+        <button data-act="upgrade" data-times="10" ${state.gold < b10.cost ? 'disabled' : ''}>×10 · ${fmt(b10.cost)}💰</button>
+        <button data-act="upgrade" data-times="100" ${state.gold < b100.cost ? 'disabled' : ''}>×100 · ${fmt(b100.cost)}💰</button>` : ''}
+      </div>`;
+  box.innerHTML = `
+    <div class="inv-detail-title"><span class="inv-cell-emoji">${r.emoji}${w.emoji}</span>
+      <span>${w.name} · Ур.${item.level}${isCapNote(cap, item)}</span></div>
+    ${ksRow}
+    <div class="inv-detail-stats">${rows}</div>
+    <div class="inv-detail-actions">
+      <button data-act="equip" class="${isEq ? 'active' : ''}">${isEq ? '✓ Снаряжено' : '⚔️ Экипировать'}</button>
+      ${upHtml}
+      <button data-act="reroll" ${state.gold < rc ? 'disabled' : ''}>🎲 Реролл · ${fmt(rc)}💰</button>
+      <button data-act="sell" class="sell">💰 Продать · ${fmt(sv)}💰</button>
+    </div>`;
+  box.querySelectorAll('[data-act]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const act = btn.dataset.act;
+      if (act === 'equip') equipItem(item.id);
+      else if (act === 'upgrade') upgradeItemBulk(item.id, parseInt(btn.dataset.times) || 1);
+      else if (act === 'reroll') rerollItem(item.id);
+      else if (act === 'sell') { invSelectedId = null; sellItem(item.id); }
+    });
+  });
+}
+
+function isCapNote(cap, item) {
+  if (cap === Infinity) return '';
+  return item.level >= cap ? ' (макс)' : ` / макс ${cap}`;
+}
+
+function updateInventoryButtons() {
+  const item = state.inventory.find(i => i.id === invSelectedId);
+  if (!item) return;
+  const box = document.getElementById('itemDetail');
+  if (!box) return;
+  const cap = itemLevelCap(item);
+  if (item.level < cap) {
+    box.querySelectorAll('[data-act="upgrade"]').forEach(btn => {
+      const { cost, bought } = bulkUpgradeCost(item, parseInt(btn.dataset.times) || 1);
+      btn.disabled = bought === 0 || state.gold < cost;
+    });
+  }
+  const reBtn = box.querySelector('[data-act="reroll"]');
+  if (reBtn) reBtn.disabled = state.gold < rerollCost(item);
 }
 
 function updateUI() {
   const p = state.player, d = state.dummy;
   document.getElementById('level').textContent = p.level;
+  const heroEmojiEl = document.getElementById('heroEmoji');
+  if (heroEmojiEl) heroEmojiEl.textContent = (WEAPONS[state.weapon] || WEAPONS.sword).emoji;
   document.getElementById('hpFill').style.width = Math.max(0, p.hp / getMaxHp() * 100) + '%';
   document.getElementById('hpText').textContent = `${Math.max(0, Math.round(p.hp))} / ${getMaxHp()}`;
   document.getElementById('manaFill').style.width = (getMaxMana() > 0 ? p.mana / getMaxMana() * 100 : 0) + '%';
@@ -70,19 +208,6 @@ function updateUI() {
       : 'Дерево пусто — сброс бесплатный';
     respecBtn.style.opacity = cost > 0 ? '' : '0.5';
   }
-
-  const eqEl = document.getElementById('equippedInfo');
-  if (eqEl) {
-    if (state.equipped) {
-      const it = state.inventory.find(i => i.id === state.equipped);
-      if (it) {
-        const r = RARITY_TIERS[it.rarity];
-        eqEl.innerHTML = `Экипировано: <span style="color:${r.color};font-weight:600">${r.emoji} ${WEAPONS[it.type].name} Ур.${it.level}</span>`;
-        return;
-      }
-    }
-    eqEl.innerHTML = `<span style="color:var(--text-dim)">Экипировано: базовое</span>`;
-  }
 }
 
 function renderSkills() {
@@ -109,18 +234,6 @@ function renderSkills() {
   });
   container.querySelectorAll('.skill-cast').forEach(btn => {
     btn.addEventListener('click', e => manualCast(parseInt(e.target.dataset.idx)));
-  });
-}
-
-function renderWeaponList() {
-  const container = document.getElementById('weaponList');
-  container.innerHTML = '';
-  Object.entries(WEAPONS).forEach(([id, w]) => {
-    const btn = document.createElement('button');
-    btn.className = 'weapon-btn' + (id === state.weapon ? ' active' : '');
-    btn.innerHTML = `${w.emoji} ${w.name}`;
-    btn.addEventListener('click', () => switchWeapon(id));
-    container.appendChild(btn);
   });
 }
 
@@ -165,67 +278,6 @@ function statTitle(key, value) {
   };
   return map[key] || key;
 }
-
-function renderInventory() {
-  const container = document.getElementById('inventory');
-  if (state.inventory.length === 0) {
-    container.innerHTML = '<em>Пусто</em>';
-    return;
-  }
-
-  const sorted = [...state.inventory].sort((a, b) => {
-    const aEq = state.equipped === a.id ? 1 : 0;
-    const bEq = state.equipped === b.id ? 1 : 0;
-    if (aEq !== bEq) return bEq - aEq;
-    const tierDiff = RARITY_TIERS[b.rarity].tier - RARITY_TIERS[a.rarity].tier;
-    if (tierDiff !== 0) return tierDiff;
-    return b.level - a.level;
-  });
-
-  container.innerHTML = sorted.map(item => {
-    const r = RARITY_TIERS[item.rarity];
-    const w = WEAPONS[item.type];
-    const isEq = state.equipped === item.id;
-    const stats = itemStats(item);
-    const statsHtml = Object.entries(stats).map(([k, v]) =>
-      `<span title="${statTitle(k, v)}">${formatStatValue(k, v)}</span>`
-    ).join(' ');
-    const uc = upgradeCost(item);
-    const rc = rerollCost(item);
-    const sv = sellValue(item);
-    return `
-      <div class="inv-item ${isEq ? 'equipped' : ''}" style="--rarity-color:${r.color}" data-id="${item.id}">
-        <div class="inv-header">
-          <span class="inv-emoji">${r.emoji}${w.emoji}</span>
-          <span class="inv-name">${w.name}</span>
-          <span class="inv-level">Ур.${item.level}${isEq ? ' ✓' : ''}</span>
-        </div>
-        <div class="inv-stats">${statsHtml}</div>
-        <div class="inv-actions">
-          <button data-action="equip" class="${isEq ? 'active' : ''}">${isEq ? '✓' : 'Экип.'}</button>
-          <button data-action="upgrade" ${state.gold < uc ? 'disabled' : ''}>⬆️${uc}</button>
-          <button data-action="reroll" ${state.gold < rc ? 'disabled' : ''}>🎲${rc}</button>
-          <button data-action="sell" class="sell">💰${sv}</button>
-        </div>
-      </div>
-    `;
-  }).join('');
-
-  container.querySelectorAll('.inv-item').forEach(el => {
-    const id = parseInt(el.dataset.id);
-    el.querySelectorAll('[data-action]').forEach(btn => {
-      btn.addEventListener('click', e => {
-        e.stopPropagation();
-        const action = btn.dataset.action;
-        if (action === 'equip') equipItem(id);
-        else if (action === 'upgrade') upgradeItem(id);
-        else if (action === 'reroll') rerollItem(id);
-        else if (action === 'sell') sellItem(id);
-      });
-    });
-  });
-}
-
 
 // ===== Лог =====
 const logs = [];
