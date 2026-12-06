@@ -1,0 +1,269 @@
+// ===== Бой: тик, урон, лут, смерть, действия игрока =====
+// ===== Тик =====
+function tick(now) {
+  const dt = state.lastTickTime ? (now - state.lastTickTime) / 1000 : 0;
+  state.lastTickTime = now;
+  if (!state._lastSave || now - state._lastSave > 2000) {
+    state._lastSave = now;
+    if (state.player) saveState();
+  }
+
+  if (state.meditating) {
+    const total = state.meditationEndTime - state.meditationStartTime;
+    const ratio = Math.min(1, (now - state.meditationStartTime) / total);
+    state.player.hp = Math.round(getMaxHp() * ratio);
+    if (now >= state.meditationEndTime) {
+      state.meditating = false;
+      state.dead = false;
+      state.player.hp = getMaxHp();
+      state.dummy = newDummy(state.dummyLevel);
+      state.attackTimer = 0;
+      state.dummyAttackTimer = 0;
+      log('✨ Герой очнулся после медитации', 'info');
+    }
+    updateUI();
+    requestAnimationFrame(tick);
+    return;
+  }
+
+  if (state.dead) { requestAnimationFrame(tick); return; }
+
+  const p = state.player;
+  const d = state.dummy;
+  p.mana = Math.min(getMaxMana(), p.mana + getManaRegen() * dt);
+  const hpRegen = getHpRegen();
+  if (hpRegen > 0) p.hp = Math.min(getMaxHp(), p.hp + hpRegen * dt);
+
+  const dRegen = dummyRegen();
+  if (dRegen > 0 && d.hp > 0) d.hp = Math.min(d.maxHp, d.hp + dRegen * dt);
+
+  state.attackTimer -= dt;
+  if (state.attackTimer <= 0) {
+    state.attackTimer = 1 / getAttackSpeed();
+    const basic = state.skills[0];
+    if (basic) {
+      if (hasKeystone('w_K1')) {
+        // Кровавый контракт: атака стоит 30% стоимости HP, но не ниже 1 HP
+        const hpCost = Math.max(1, Math.round(getSkillCost(basic) * 0.3));
+        if (p.hp > hpCost) { p.hp = Math.max(1, p.hp - hpCost); dealDamage(basic.multiplier, null); }
+      } else {
+        const cost = getSkillCost(basic);
+        if (p.mana >= cost) { p.mana -= cost; dealDamage(basic.multiplier, null); }
+      }
+    }
+  }
+
+  for (let i = 1; i < state.skills.length; i++) {
+    const s = state.skills[i];
+    s.cooldownRemaining = Math.max(0, s.cooldownRemaining - dt);
+    if (!s.enabled || s.cooldownRemaining > 0) continue;
+    if (hasKeystone('w_K1')) {
+      const hpCost = Math.max(1, Math.round(s.manaCost * 0.3));
+      if (p.hp > hpCost) { p.hp = Math.max(1, p.hp - hpCost); s.cooldownRemaining = s.cooldown; dealDamage(s.multiplier, s); }
+    } else if (p.mana >= s.manaCost) {
+      p.mana -= s.manaCost;
+      s.cooldownRemaining = s.cooldown;
+      dealDamage(s.multiplier, s);
+    }
+  }
+
+  const dDmg = dummyDamage();
+  if (dDmg > 0 && d.hp > 0) {
+    state.dummyAttackTimer -= dt;
+    if (state.dummyAttackTimer <= 0) {
+      state.dummyAttackTimer = 1;
+      let dmgTaken = dDmg;
+      // Кристальный щит (m_K2): мана поглощает половину входящего урона
+      if (hasKeystone('m_K2') && p.mana > 0) {
+        const absorbed = Math.min(p.mana, Math.round(dDmg * 0.5));
+        p.mana -= absorbed;
+        dmgTaken -= absorbed;
+        if (absorbed > 0) log(`🔮 Мана щита: поглощено ${absorbed} урона`, 'info');
+      }
+      p.hp -= dmgTaken;
+      log(`Манекен бьёт: -${dmgTaken} HP`, 'dmg-in');
+      if (p.hp <= 0) { onDeath(); requestAnimationFrame(tick); return; }
+    }
+  }
+
+  updateUI();
+  requestAnimationFrame(tick);
+}
+
+// ===== Урон =====
+function dealDamage(multiplier, skill, isEcho) {
+  const p = state.player, d = state.dummy;
+  let dmg = getDamage() * multiplier * (1 + p.clickBuff);
+  // Ярость раненого (w_K2): чем меньше HP, тем сильнее удар — до +100% на 1 HP
+  if (hasKeystone('w_K2')) {
+    const ratio = p.hp / Math.max(1, getMaxHp());
+    if (ratio < 0.5) dmg *= 1 + (0.5 - ratio) * 2;
+  }
+  let isCrit;
+  if (hasKeystone('r_K2')) {
+    // Ритм ассасина: каждый пятый удар — гарантированный крит
+    state.hitCounter = (state.hitCounter || 0) + 1;
+    isCrit = state.hitCounter % 5 === 0 || Math.random() < getCritChance();
+  } else {
+    isCrit = Math.random() < getCritChance();
+  }
+  if (isCrit) dmg *= getCritDamage();
+  // Арканический перепол (m_K1): сливаем 20% текущей маны и превращаем в 500% макс. маны урона
+  if (hasKeystone('m_K1') && p.mana > 0) {
+    p.mana -= p.mana * 0.2;
+    dmg += getMaxMana() * 5;
+  }
+  d.hp = Math.max(0, d.hp - dmg);
+  const leech = getHpLeech();
+  if (leech > 0) p.hp = Math.min(getMaxHp(), p.hp + dmg * leech);
+  p.clickBuff = Math.max(0, p.clickBuff - TUNING.clickBuffDecayPerHit);
+  p.xp += dmg;
+  state.gold += Math.max(1, Math.round(dmg * TUNING.goldPerDamage));
+  showDamageNumber(dmg, isCrit);
+  hitDummy();
+  const prefix = skill ? `${skill.emoji} ${skill.name}` : '⚔️ Удар';
+  log(`${prefix}: ${Math.round(dmg)}${isCrit ? ' КРИТ!' : ''}`, isCrit ? 'crit' : (skill ? 'skill' : 'hit'));
+  rollLootByDamage(dmg);
+  checkLevelUp();
+  if (d.hp <= 0) {
+    const oldLevel = d.level;
+    if (oldLevel >= state.maxUnlockedDummyLevel && oldLevel < TUNING.dummyMaxLevel) {
+      state.maxUnlockedDummyLevel = oldLevel + 1;
+      log(`🔓 Открыт манекен ур. ${oldLevel + 1}`, 'level');
+    }
+    log(`💥 Манекен разрушен — новый ур. ${oldLevel}`, 'reward');
+    state.dummy = newDummy(oldLevel);
+  }
+  // Двойной клык (r_K1): 25% шанс доп. удара на 50% урона (без цепочки эхо-эхо)
+  if (!isEcho && hasKeystone('r_K1') && Math.random() < 0.25) dealDamage(multiplier * 0.5, skill, true);
+}
+
+function checkLevelUp() {
+  const p = state.player;
+  let leveled = false;
+  while (p.xp >= p.xpNeeded && p.level < TUNING.maxLevel) {
+    p.xp -= p.xpNeeded;
+    p.level++;
+    p.statPoints++;
+    p.xpNeeded = Math.floor(TUNING.xpBase * Math.pow(p.level, TUNING.xpExponent));
+    p.baseMaxHp += 10;
+    p.hp = getMaxHp();
+    log(`⭐ Уровень ${p.level}! +1 очко`, 'level');
+    leveled = true;
+  }
+  if (p.level >= TUNING.maxLevel) p.xp = Math.min(p.xp, p.xpNeeded);
+  if (leveled) { renderTree(); renderSkills(); }
+}
+
+// Дроп: редкость ограничена уровнем манекена + шанс растёт с уроном удара.
+// Артефакты не выпадут, пока не сломан манекен ур.7 — крутое оружие не в первые минуты.
+const DROP_THRESHOLDS = { common: 2000, magic: 50000, mythic: 250000, legendary: 1000000, artifact: 5000000 };
+const DROP_MIN_DUMMY = { magic: 2, mythic: 3, legendary: 5, artifact: 7 };
+const DROP_ORDER = ['artifact', 'legendary', 'mythic', 'magic', 'common'];
+
+function rollLootByDamage(dmg) {
+  let chosen = null;
+  for (const rarity of DROP_ORDER) {
+    if (DROP_MIN_DUMMY[rarity] && state.dummy.level < DROP_MIN_DUMMY[rarity]) continue;
+    const threshold = DROP_THRESHOLDS[rarity];
+    const chance = Math.min(0.5, dmg / threshold);
+    if (Math.random() < chance) { chosen = rarity; break; }
+  }
+  if (!chosen) return;
+
+  const types = ['sword', 'spear', 'bow', 'staff'];
+  const weaponType = types[Math.floor(Math.random() * types.length)];
+
+  if (state.autosell.enabled) {
+    const targetTier = RARITY_TIERS[state.autosell.rarity].tier;
+    if (RARITY_TIERS[chosen].tier <= targetTier) {
+      const goldGain = 10 * RARITY_TIERS[chosen].tier;
+      state.gold += goldGain;
+      log(`💰 Автопродажа: ${RARITY_TIERS[chosen].emoji} ${WEAPONS[weaponType].name} +${goldGain}💰`, 'loot');
+      return;
+    }
+  }
+
+  const item = createWeaponItem(weaponType, chosen);
+  state.inventory.push(item);
+  if (state.inventory.length > TUNING.maxInventory) {
+    const idx = state.inventory.findIndex(i => i.id !== state.equipped);
+    const removed = state.inventory.splice(idx >= 0 ? idx : 0, 1)[0];
+    if (state.equipped === removed.id) { state.equipped = null; clampHp(); }
+    if (removed) log(`⚠️ Инвентарь переполнен — убран предмет`, 'info');
+  }
+  log(`${RARITY_TIERS[chosen].emoji} Дроп: ${WEAPONS[weaponType].name} (${RARITY_TIERS[chosen].name})`, 'loot');
+  renderInventory();
+}
+
+function onDeath() {
+  const p = state.player;
+  state.dead = true;
+  let lossRatio = TUNING.deathXpLoss;
+  if (p.level >= 50) lossRatio = TUNING.deathXpLoss50;
+  else if (p.level >= 30) lossRatio = TUNING.deathXpLoss30;
+  const xpLost = Math.floor(p.xpNeeded * lossRatio);
+  p.xp = Math.max(0, p.xp - xpLost);
+  p.hp = 0;
+  const duration = 20 + 10 * p.level;
+  state.meditating = true;
+  state.meditationStartTime = performance.now();
+  state.meditationEndTime = state.meditationStartTime + duration * 1000;
+  log(`💀 Смерть! -${xpLost} XP. Медитация ${duration} сек`, 'death');
+}
+
+// ===== Действия =====
+function clickAction() {
+  if (state.dead || state.meditating) return;
+  const p = state.player;
+  p.mana = Math.min(getMaxMana(), p.mana + p.manaPerClick);
+  p.clickBuff = Math.min(TUNING.clickBuffMax, p.clickBuff + TUNING.clickBuffPerClick);
+  const btn = document.getElementById('clickBtn');
+  btn.classList.add('active');
+  setTimeout(() => btn.classList.remove('active'), 80);
+  updateUI();
+}
+
+function manualCast(idx) {
+  if (state.dead || state.meditating) return;
+  const s = state.skills[idx];
+  const p = state.player;
+  const cost = getSkillCost(s);
+  if (hasKeystone('w_K1')) {
+    // Кровавый контракт: заклинание стоит 30% стоимости HP, не ниже 1 HP
+    const hpCost = Math.max(1, Math.round(cost * 0.3));
+    if (p.hp <= hpCost) return;
+    p.hp = Math.max(1, p.hp - hpCost);
+  } else {
+    if (p.mana < cost) return;
+    p.mana -= cost;
+  }
+  if (s.cooldown > 0) s.cooldownRemaining = s.cooldown;
+  dealDamage(s.multiplier, s);
+}
+
+function switchWeapon(weaponId) {
+  if (state.weapon === weaponId) return;
+  if (state.equipped) {
+    const eq = state.inventory.find(i => i.id === state.equipped);
+    if (eq && eq.type !== weaponId) {
+      state.equipped = null;
+      log('⚙️ Экипировка снята (смена типа)', 'info');
+    }
+  }
+  initWeapon(weaponId);
+  state.attackTimer = 0;
+  clampHp();
+  log(`Смена оружия: ${WEAPONS[weaponId].name}`, 'info');
+  renderAll();
+}
+
+function switchDummy(delta) {
+  const next = state.dummyLevel + delta;
+  if (next < 1 || next > state.maxUnlockedDummyLevel) return;
+  state.dummyLevel = next;
+  state.dummy = newDummy(next);
+  state.attackTimer = 0;
+  state.dummyAttackTimer = 0;
+  updateUI();
+}
