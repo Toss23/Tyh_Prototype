@@ -52,6 +52,15 @@ function getEquippedKeystone() {
   return getItemKeystone(state.inventory.find(i => i.id === state.equipped));
 }
 
+// Уровень дропа: база = уровень манекена, бонусные уровни с резко убывающим
+// шансом (+1 — 30%, +2 — 12%, +3 — ~5%); не выше капа уровня редкости.
+function rollDropLevel() {
+  let lvl = Math.min(TUNING.dummyMaxLevel, state.dummy.level);
+  let chance = 0.3;
+  while (chance > 0.02 && Math.random() < chance) { lvl++; chance *= 0.4; }
+  return lvl;
+}
+
 function createWeaponItem(weaponType, rarityKey) {
   const rarity = RARITY_TIERS[rarityKey];
   const pool = [...WEAPON_STAT_POOL[weaponType]];
@@ -67,7 +76,7 @@ function createWeaponItem(weaponType, rarityKey) {
     stats[k] = rolled.value;
     statTiers[k] = rolled.tier;
   });
-  const item = { id: state.nextItemId++, type: weaponType, rarity: rarityKey, level: 1, baseStats: stats, statTiers };
+  const item = { id: state.nextItemId++, type: weaponType, rarity: rarityKey, level: Math.min(rollDropLevel(), rarity.levelCap), baseStats: stats, statTiers };
   if (rarity.tier >= 4 && Math.random() < KEYSTONE_CHANCE) {
     item.keystone = true;
     const ks = getItemKeystone(item);
@@ -83,7 +92,8 @@ function rerollCost(item) {
   const step = raw < 1000 ? 10 : 100;
   return Math.round(raw / step) * step;
 }
-function sellValue(item) { return 10 * item.level * RARITY_TIERS[item.rarity].tier; }
+// Цена продажи поднята на 50% для всех редкостей
+function sellValue(item) { return 15 * item.level * RARITY_TIERS[item.rarity].tier; }
 function itemLevelCap(item) { return RARITY_TIERS[item.rarity].levelCap; }
 
 // Стоимость покупки N уровней подряд (с учётом лимита уровня)

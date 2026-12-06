@@ -167,13 +167,16 @@ function checkLevelUp() {
 // и число мелких ударов не влияют на количество дропа, только общий урон.
 // Квант = макс. HP манекена / 500 (на макс. манекене дроп вдвое чаще).
 // Редкость выбирается весами, которые с ростом манекена смещаются к лучшим.
-const DROP_WEIGHTS_L1  = { common: 70, magic: 25, mythic: 5,  legendary: 0,  artifact: 0 };
+const DROP_WEIGHTS_L1  = { common: 70, magic: 25, mythic: 0,  legendary: 0,  artifact: 0 };
 const DROP_WEIGHTS_L10 = { common: 10, magic: 25, mythic: 30, legendary: 25, artifact: 10 };
+// Жёсткий Unlock по уровню манекена: мифический со 2-го, легендарный с 3-го, артефакт с 5-го.
+const DROP_UNLOCK = { common: 1, magic: 1, mythic: 2, legendary: 3, artifact: 5 };
 
 function rollRarityByDummyLevel(level) {
-  const t = (Math.min(TUNING.dummyMaxLevel, level) - 1) / 9;
+  const lvl = Math.min(TUNING.dummyMaxLevel, level);
+  const t = (lvl - 1) / 9;
   const keys = Object.keys(DROP_WEIGHTS_L1);
-  const weights = keys.map(k => DROP_WEIGHTS_L1[k] + (DROP_WEIGHTS_L10[k] - DROP_WEIGHTS_L1[k]) * t);
+  const weights = keys.map(k => lvl < DROP_UNLOCK[k] ? 0 : DROP_WEIGHTS_L1[k] + (DROP_WEIGHTS_L10[k] - DROP_WEIGHTS_L1[k]) * t);
   let r = Math.random() * weights.reduce((a, b) => a + b, 0);
   for (let i = 0; i < keys.length; i++) { r -= weights[i]; if (r <= 0) return keys[i]; }
   return keys[keys.length - 1];
@@ -193,28 +196,29 @@ function dropOneLoot() {
 
   const types = ['sword', 'spear', 'bow', 'staff'];
   const weaponType = types[Math.floor(Math.random() * types.length)];
+  const item = createWeaponItem(weaponType, chosen);
+  const lvlTag = `ур.${item.level}`;
 
   if (state.autosell.enabled) {
     const targetTier = RARITY_TIERS[state.autosell.rarity].tier;
     if (RARITY_TIERS[chosen].tier <= targetTier) {
-      const goldGain = 10 * RARITY_TIERS[chosen].tier;
+      const goldGain = sellValue(item);
       state.gold += goldGain;
-      log(`💰 Автопродажа: ${RARITY_TIERS[chosen].emoji} ${WEAPONS[weaponType].name} +${goldGain}💰`, 'loot');
+      log(`💰 Автопродажа: ${RARITY_TIERS[chosen].emoji} ${WEAPONS[weaponType].name} ${lvlTag} +${goldGain}💰`, 'loot');
       return;
     }
   }
 
-  const item = createWeaponItem(weaponType, chosen);
   // Инвентарь полон — новый предмет сразу продаётся
   if (state.inventory.length >= TUNING.maxInventory) {
     const goldGain = sellValue(item);
     state.gold += goldGain;
-    log(`🎒 Инвентарь полон — ${RARITY_TIERS[chosen].emoji} ${WEAPONS[weaponType].name} продан за ${goldGain}💰`, 'loot');
+    log(`🎒 Инвентарь полон — ${RARITY_TIERS[chosen].emoji} ${WEAPONS[weaponType].name} ${lvlTag} продан за ${goldGain}💰`, 'loot');
     return;
   }
   state.inventory.push(item);
-  log(`${RARITY_TIERS[chosen].emoji} Дроп: ${WEAPONS[weaponType].name} (${RARITY_TIERS[chosen].name})`, 'loot');
-  showToast(`${RARITY_TIERS[chosen].emoji} ${WEAPONS[weaponType].name} · <span style="color:${RARITY_TIERS[chosen].color}">${RARITY_TIERS[chosen].name}</span>`, RARITY_TIERS[chosen].color);
+  log(`${RARITY_TIERS[chosen].emoji} Дроп: ${WEAPONS[weaponType].name} (${RARITY_TIERS[chosen].name}, ${lvlTag})`, 'loot');
+  showToast(`${RARITY_TIERS[chosen].emoji} ${WEAPONS[weaponType].name} · <span style="color:${RARITY_TIERS[chosen].color}">${RARITY_TIERS[chosen].name} · ${lvlTag}</span>`, RARITY_TIERS[chosen].color);
   renderInventory();
 }
 
