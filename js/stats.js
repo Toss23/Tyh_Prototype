@@ -48,7 +48,7 @@ function getHpLeech() { return state.player.bonuses.hpLeech + getItemStat('hpLee
 function getSkillCost(skill) {
   if (skill.isBasic) {
     const reduce = Math.min(0.9, (state.player.bonuses.attackCostReducePct || 0) + getItemStat('attackCostReducePct'));
-    return Math.max(1, Math.round(skill.manaCost * (1 - reduce)));
+    return Math.max(1, skill.manaCost * (1 - reduce));
   }
   return skill.manaCost;
 }

@@ -658,6 +658,10 @@ h3 {
 
 .upg-row button { flex: 1; padding: 10px 4px !important; font-size: 0.78rem !important; white-space: nowrap; }
 
+/* Артефакты: длинные цены не влазят в строчку — кнопки улучшения в столбик */
+.upg-row.upg-col { flex-direction: column; }
+.upg-row.upg-col button { flex: none; }
+
 .inv-detail-actions {
   display: flex;
   flex-direction: column;

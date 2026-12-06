@@ -109,7 +109,7 @@ function renderDetail() {
   const isArtifact = cap === Infinity;
   const upHtml = atCap
     ? `<button data-act="upgrade" disabled>⬆️ MAX ур.</button>`
-    : `<div class="upg-row">
+    : `<div class="upg-row${isArtifact ? ' upg-col' : ''}">
         <button data-act="upgrade" data-times="1" ${state.gold < b1.cost ? 'disabled' : ''}>⬆️ ×1 · ${fmt(b1.cost)}💰</button>
         ${isArtifact ? `
         <button data-act="upgrade" data-times="10" ${state.gold < b10.cost ? 'disabled' : ''}>×10 · ${fmt(b10.cost)}💰</button>
@@ -186,7 +186,7 @@ function updateUI() {
   const regenEl = document.getElementById('dummyRegen');
   if (regenEl) {
     const r = dummyRegen();
-    regenEl.textContent = r > 0 ? `🩹 реген ${fmt(r)}/с` : '';
+    regenEl.textContent = r > 0 ? `Регенерация HP ${fmt(r)}/с` : '';
   }
   document.getElementById('prevDummy').disabled = state.dummyLevel <= 1;
   document.getElementById('nextDummy').disabled = state.dummyLevel >= state.maxUnlockedDummyLevel;
@@ -223,7 +223,7 @@ function renderSkills() {
       <span class="skill-emoji">${s.emoji}</span>
       <div class="skill-info">
         <div class="skill-name">${s.name}</div>
-        <div class="skill-meta"><span class="skill-damage">${dmg}⚔️</span><span class="skill-cost">${cost}💧</span></div>
+        <div class="skill-meta"><span class="skill-damage">${dmg}⚔️</span><span class="skill-cost">${fmtCost(cost)}💧</span></div>
       </div>
       <button class="skill-cast" data-idx="${i}">▶</button>
     `;
@@ -236,6 +236,9 @@ function renderSkills() {
     btn.addEventListener('click', e => manualCast(parseInt(e.target.dataset.idx)));
   });
 }
+
+// Стоимость маны: дробная часть показывается с двумя знаками (например 2,40)
+function fmtCost(n) { return Number.isInteger(n) ? String(n) : n.toFixed(2); }
 
 function fmtStat(n) {
   const r = Math.round(n * 100) / 100;
