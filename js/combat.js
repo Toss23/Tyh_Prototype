@@ -113,10 +113,10 @@ function dealDamage(multiplier, skill, isEcho) {
   }
   if (hasKeystone('r_x1')) state.escStacks = isCrit ? 0 : (state.escStacks || 0) + 1;
   if (isCrit) dmg *= getCritDamage();
-  // Арканический перепол (m_K1): сливаем 20% текущей маны и превращаем в 500% макс. маны урона
+  // Арканический перепол (m_K1): сливаем 20% текущей маны; сам доп. урон
+  // уже включён в getDamage() и масштабируется % уроном
   if (hasKeystone('m_K1') && p.mana > 0) {
     p.mana -= p.mana * 0.2;
-    dmg += getMaxMana() * 5;
   }
   d.hp = Math.max(0, d.hp - dmg);
   const leech = getHpLeech();

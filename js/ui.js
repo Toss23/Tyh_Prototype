@@ -123,7 +123,7 @@ function renderDetail() {
     <div class="inv-detail-actions">
       <button data-act="equip" class="${isEq ? 'active' : ''}">${isEq ? '✓ Снаряжено' : '⚔️ Экипировать'}</button>
       ${upHtml}
-      <button data-act="reroll" ${state.gold < rc ? 'disabled' : ''}>🎲 Реролл · ${fmt(rc)}💰</button>
+      <button data-act="reroll" ${state.gold < rc ? 'disabled' : ''}${item.rarity === 'artifact' && !item.keystone ? ' title="Шанс 1% поймать Владение"' : ''}>🎲 Реролл · ${fmt(rc)}💰</button>
       <button data-act="sell" class="sell">💰 Продать · ${fmt(sv)}💰</button>
     </div>`;
   box.querySelectorAll('[data-act]').forEach(btn => {

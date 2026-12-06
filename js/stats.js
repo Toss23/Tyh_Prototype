@@ -10,6 +10,9 @@ function getDamage() {
   if (state.weapon === 'sword' || state.weapon === 'spear') bonus += getTotalStr();
   if (state.weapon === 'spear' || state.weapon === 'bow') bonus += getTotalAgi();
   if (state.weapon === 'staff') bonus += getTotalInt();
+  // Арканический перепол (m_K1): 500% макс. маны включены в сам урон,
+  // поэтому их масштабируют процентный урон и множители скиллов
+  if (hasKeystone('m_K1') && p.mana > 0) bonus += getMaxMana() * 5;
   return (p.baseDamage + bonus) * (1 + p.bonuses.dmgMult);
 }
 function getAttackSpeed() {

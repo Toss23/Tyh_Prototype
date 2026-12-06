@@ -188,7 +188,7 @@ const TREE = [
   { id: 'm_R4', name: 'Ментальный дар', emoji: '🧠', desc: '+6 ИНТ', branch: 'mage', effect: { int: 6 }, maxRank: 1, requires: ['m_k3'] },
   { id: 'm_R5', name: 'Повелитель бури', emoji: '⚡', desc: '+16% скорость атаки', branch: 'mage', effect: { attackSpeed: 0.16 }, maxRank: 1, requires: ['m_R4'] },
   // Keystone
-  { id: 'm_K1', name: 'Арканиальный перепол', emoji: '🌀', desc: 'Переполненная мана взрывается при ударе.\n• Каждая атака тратит 20% текущей маны\n• Наносит доп. урон = 500% макс. маны', branch: 'mage', type: 'keystone', effect: {}, maxRank: 1, requires: ['m_R2'] },
+  { id: 'm_K1', name: 'Арканиальный перепол', emoji: '🌀', desc: 'Переполненная мана взрывается при ударе.\n• Каждая атака тратит 20% текущей маны\n• Доп. урон = 500% макс. маны, включён в урон: масштабируется % уроном и множителем скиллов', branch: 'mage', type: 'keystone', effect: {}, maxRank: 1, requires: ['m_R2'] },
   { id: 'm_K2', name: 'Кристальный щит', emoji: '🔮', desc: 'Мана становится щитом для тела.\n• +100 макс. маны\n• Мана поглощает 50% входящего урона', branch: 'mage', type: 'keystone', effect: { maxMana: 100 }, maxRank: 1, requires: ['m_R5'] },
 ];
 
@@ -243,9 +243,9 @@ const STAT_RANGES = {
   manaRegen: [1, 4],
   attackCostReducePct: [0.03, 0.10],
   flatMaxHp: [20, 100],
-  str: [1, 5],
-  agi: [1, 5],
-  int: [1, 5],
+  str: [5, 25],
+  agi: [5, 25],
+  int: [5, 25],
   hpRegen: [0.5, 3],
   hpLeech: [0.01, 0.05],
 };

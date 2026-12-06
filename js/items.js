@@ -37,9 +37,11 @@ function rollStatWithTier(statKey, rarityKey) {
   return { tier, value: rollStat(statKey, TIER_MULT[tier]) };
 }
 
-// Кестон-стат: 1% шанс на легендарном и выше. Фиксируется при дропе
-// и не меняется при реролле (выбирается детерминированно по id предмета).
-const KEYSTONE_CHANCE = 0.01;
+// Кестон-стат (Владение): при дропе 1% на легендарном и 5% на артефакте;
+// на реролле артефакта — 1% шанс поймать. Пойманное фиксируется навсегда
+// (какой именно кестон — детерминированно по id предмета).
+const KEYSTONE_CHANCE_DROP = { legendary: 0.01, artifact: 0.05 };
+const KEYSTONE_CHANCE_REROLL = 0.01;
 const TREE_KEYSTONES = TREE.filter(n => n.type === 'keystone');
 
 function getItemKeystone(item) {
@@ -77,7 +79,8 @@ function createWeaponItem(weaponType, rarityKey) {
     statTiers[k] = rolled.tier;
   });
   const item = { id: state.nextItemId++, type: weaponType, rarity: rarityKey, level: Math.min(rollDropLevel(), rarity.levelCap), baseStats: stats, statTiers };
-  if (rarity.tier >= 4 && Math.random() < KEYSTONE_CHANCE) {
+  const ksChance = KEYSTONE_CHANCE_DROP[rarityKey] || 0;
+  if (ksChance > 0 && Math.random() < ksChance) {
     item.keystone = true;
     const ks = getItemKeystone(item);
     log(`✨ Владение «${ks.emoji} ${ks.name}»!`, 'loot');
@@ -164,6 +167,12 @@ function rerollItem(id) {
   });
   item.baseStats = newStats;
   item.statTiers = newTiers;
+  // Владение с реролла: только артефакт, шанс 1%; пойманное фиксируется
+  if (item.rarity === 'artifact' && !item.keystone && Math.random() < KEYSTONE_CHANCE_REROLL) {
+    item.keystone = true;
+    const ks = getItemKeystone(item);
+    log(`✨ Реролл поймал Владение «${ks.emoji} ${ks.name}»!`, 'loot');
+  }
   log(`🎲 Перероллено: ${WEAPONS[item.type].name} (−${fmt(cost)}💰)`, 'skill');
   renderInventory();
   renderSkills();
