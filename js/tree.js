@@ -1,12 +1,25 @@
 // ===== Дерево развития: прокачка, респек, рендер SVG, тултип, зум/панорама =====
 // ===== Дерево =====
-// Нода открывается, если куплен ЛЮБОЙ из её родителей (OR); у корня родителей нет.
+// Доступность симметрична: нода открыта, если взят ЛЮБОЙ сосед по линии связи —
+// и родитель, и ребёнок (OR). Так кольцо проходимо в обе стороны, а нода с двумя
+// связями открывается при любой из них. У корня связей нет.
+let treeChildren = null;
+function treeNeighbors(node) {
+  if (!treeChildren) {
+    treeChildren = {};
+    TREE.forEach(n => n.requires.forEach(reqId => {
+      (treeChildren[reqId] = treeChildren[reqId] || []).push(n.id);
+    }));
+  }
+  return node.requires.concat(treeChildren[node.id] || []);
+}
+
 function canRankUp(node) {
   const rank = state.nodeRanks[node.id] || 0;
   if (rank >= node.maxRank) return false;
   if (state.player.statPoints < 1) return false;
   if (!node.requires.length) return true;
-  return node.requires.some(reqId => {
+  return treeNeighbors(node).some(reqId => {
     const parent = TREE.find(n => n.id === reqId);
     if (!parent) return true;
     return (state.nodeRanks[parent.id] || 0) >= parent.maxRank;
