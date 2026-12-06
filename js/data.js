@@ -253,7 +253,7 @@ const STAT_RANGES = {
 const TUNING = {
   clickBuffPerClick: 0.01, clickBuffMax: 0.20, clickBuffDecayPerHit: 0.02,
   xpBase: 500, xpExponent: 2.0,
-  dummyHp: 1000000, dummyHpGrowth: 3.0, dummyMaxLevel: 10,
+  dummyHp: 100000, dummyHpGrowth: 3.0, dummyMaxLevel: 10,
   goldPerDamage: 0.3,
   dummyRegenFrom: 3, dummyRegenBase: 800, dummyRegenGrowth: 3.6,
   deathXpLoss: 0.05, deathXpLoss30: 0.10, deathXpLoss50: 0.20,
