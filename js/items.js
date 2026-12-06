@@ -77,8 +77,12 @@ function createWeaponItem(weaponType, rarityKey) {
 }
 
 function upgradeCost(item) { return Math.round(50 * Math.pow(item.level, 1.5) * RARITY_TIERS[item.rarity].tier); }
-// Реролл дорожает с каждым использованием: 30 × уровень × тир × (1 + число рероллов)
-function rerollCost(item) { return 30 * item.level * RARITY_TIERS[item.rarity].tier * (1 + (item.rerolls || 0)); }
+// Реролл: база редкости × уровень^0.6 (обычный 1 ур = 50, 10 ур = 200), округление до 10/100
+function rerollCost(item) {
+  const raw = RARITY_TIERS[item.rarity].rerollBase * Math.pow(item.level, 0.6);
+  const step = raw < 1000 ? 10 : 100;
+  return Math.round(raw / step) * step;
+}
 function sellValue(item) { return 10 * item.level * RARITY_TIERS[item.rarity].tier; }
 function itemLevelCap(item) { return RARITY_TIERS[item.rarity].levelCap; }
 
@@ -148,8 +152,7 @@ function rerollItem(id) {
   });
   item.baseStats = newStats;
   item.statTiers = newTiers;
-  item.rerolls = (item.rerolls || 0) + 1;
-  log(`🎲 Перероллено: ${WEAPONS[item.type].name} (след. реролл: ${fmt(rerollCost(item))}💰)`, 'skill');
+  log(`🎲 Перероллено: ${WEAPONS[item.type].name} (−${fmt(cost)}💰)`, 'skill');
   renderInventory();
   renderSkills();
   updateUI();

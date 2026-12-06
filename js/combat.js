@@ -163,21 +163,33 @@ function checkLevelUp() {
   if (leveled) { renderTree(); renderSkills(); }
 }
 
-// Дроп: редкость ограничена уровнем манекена + шанс растёт с уроном удара.
-// Артефакты не выпадут, пока не сломан манекен ур.7 — крутое оружие не в первые минуты.
-const DROP_THRESHOLDS = { common: 2000, magic: 50000, mythic: 250000, legendary: 1000000, artifact: 5000000 };
-const DROP_MIN_DUMMY = { magic: 2, mythic: 3, legendary: 5, artifact: 7 };
-const DROP_ORDER = ['artifact', 'legendary', 'mythic', 'magic', 'common'];
+// Дроп: лут копится с суммарного урона, а не с каждого удара — скорость атаки
+// и число мелких ударов не влияют на количество дропа, только общий урон.
+// Квант = макс. HP манекена / 500 (на макс. манекене дроп вдвое чаще).
+// Редкость выбирается весами, которые с ростом манекена смещаются к лучшим.
+const DROP_WEIGHTS_L1  = { common: 70, magic: 25, mythic: 5,  legendary: 0,  artifact: 0 };
+const DROP_WEIGHTS_L10 = { common: 10, magic: 25, mythic: 30, legendary: 25, artifact: 10 };
+
+function rollRarityByDummyLevel(level) {
+  const t = (Math.min(TUNING.dummyMaxLevel, level) - 1) / 9;
+  const keys = Object.keys(DROP_WEIGHTS_L1);
+  const weights = keys.map(k => DROP_WEIGHTS_L1[k] + (DROP_WEIGHTS_L10[k] - DROP_WEIGHTS_L1[k]) * t);
+  let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < keys.length; i++) { r -= weights[i]; if (r <= 0) return keys[i]; }
+  return keys[keys.length - 1];
+}
 
 function rollLootByDamage(dmg) {
-  let chosen = null;
-  for (const rarity of DROP_ORDER) {
-    if (DROP_MIN_DUMMY[rarity] && state.dummy.level < DROP_MIN_DUMMY[rarity]) continue;
-    const threshold = DROP_THRESHOLDS[rarity];
-    const chance = Math.min(0.5, dmg / threshold);
-    if (Math.random() < chance) { chosen = rarity; break; }
-  }
-  if (!chosen) return;
+  const mult = 1 + (Math.min(TUNING.dummyMaxLevel, state.dummy.level) - 1) / 9;
+  state.lootAccum = (state.lootAccum || 0) + dmg;
+  const need = Math.max(1, state.dummy.maxHp / (500 * mult));
+  let rolls = 0;
+  while (state.lootAccum >= need && rolls < 1000) { state.lootAccum -= need; dropOneLoot(); rolls++; }
+  if (rolls >= 1000) state.lootAccum = 0; // защита от ваншота с астрономическим уроном
+}
+
+function dropOneLoot() {
+  const chosen = rollRarityByDummyLevel(state.dummy.level);
 
   const types = ['sword', 'spear', 'bow', 'staff'];
   const weaponType = types[Math.floor(Math.random() * types.length)];
