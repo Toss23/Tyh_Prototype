@@ -5,6 +5,7 @@ const state = {
   dead: false, meditating: false, meditationStartTime: 0, meditationEndTime: 0,
   attackTimer: 0, dummyAttackTimer: 0, lastTickTime: 0,
   inventory: [], gold: 0, nodeRanks: {},
+  slots: { ring1: null, ring2: null, armor: null, helmet: null, gloves: null },
   nextItemId: 1, maxUnlockedDummyLevel: 1,
   autosell: { enabled: false, rarity: 'common' },
   treeZoom: 1,
@@ -39,6 +40,13 @@ function dummyDamage() {
   return Math.round(getMaxHp() * (0.005 + 0.005 * (lvl - 1)));
 }
 
+// Сопротивление стихий (огонь/холод/молния) манекена: растёт с уровнем,
+// кап 60%. Физический урон игнорируется. Пробитие с предметов режет резист.
+function dummyResistances(level) {
+  const lvl = level !== undefined ? level : (state.dummy ? state.dummy.level : 1);
+  return Math.min(0.6, 0.06 * (lvl - 1));
+}
+
 // Реген манекена: с 3-го уровня — стена игрока. Чуть выше его DPS на момент
 // открытия манекена, поэтому «сразу» не пробивается; после прокачки — ломается.
 function dummyRegen() {
@@ -70,6 +78,7 @@ function resetGame() {
   state.gold = 0;
   state.inventory = [];
   state.equipped = null;
+  state.slots = { ring1: null, ring2: null, armor: null, helmet: null, gloves: null };
   state.nodeRanks = { start: 1 };
   state.nextItemId = 1;
   state.maxUnlockedDummyLevel = 1;
@@ -88,6 +97,7 @@ function saveState() {
       player: state.player,
       weapon: state.weapon,
       equipped: state.equipped,
+      slots: state.slots,
       skills: state.skills.map(s => ({ id: s.id, enabled: s.enabled })),
       dummyLevel: state.dummyLevel,
       dummy: { level: state.dummy.level, hp: state.dummy.hp, maxHp: state.dummy.maxHp, damage: state.dummy.damage },
@@ -119,16 +129,25 @@ function loadState() {
     state.dummy = data.dummy || newDummy(state.dummyLevel);
     state.dead = !!data.dead;
     state.inventory = data.inventory || [];
-    // Старые сейвы могли содержать до 20 предметов — сетка теперь 4x3, лишнее продаётся
+    // Слоты экипировки (кольца/доспех/шлем/перчатки); старых сейвы их не имели
+    state.slots = { ring1: null, ring2: null, armor: null, helmet: null, gloves: null, ...(data.slots || {}) };
+    // Инвентарь ограничен сеткой 4x5 — лишнее продаётся
     if (state.inventory.length > TUNING.maxInventory) {
       const extra = state.inventory.slice(TUNING.maxInventory);
       state.inventory = state.inventory.slice(0, TUNING.maxInventory);
       let refund = 0;
-      for (const it of extra) { refund += 10 * it.level * RARITY_TIERS[it.rarity].tier; if (state.equipped === it.id) state.equipped = null; }
+      for (const it of extra) {
+        refund += 10 * it.level * RARITY_TIERS[it.rarity].tier;
+        if (state.equipped === it.id) state.equipped = null;
+        for (const s of GEAR_SLOTS) if (state.slots[s] === it.id) state.slots[s] = null;
+      }
       if (refund) state.gold = (state.gold || 0) + refund;
     }
     state.equipped = data.equipped || null;
     if (state.equipped && !state.inventory.find(i => i.id === state.equipped)) state.equipped = null;
+    for (const s of GEAR_SLOTS) {
+      if (state.slots[s] && !state.inventory.find(i => i.id === state.slots[s])) state.slots[s] = null;
+    }
     // Миграция: старые предметы без тиров получают случайные тиры (значения не меняются)
     for (const it of state.inventory) {
       if (!it.statTiers) {

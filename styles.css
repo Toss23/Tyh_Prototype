@@ -489,7 +489,7 @@ h3 {
   padding-right: 4px;
 }
 
-/* ===== Инвентарь: сетка 4x3 + панель предмета ===== */
+/* ===== Инвентарь: сетка 4x5 + панель предмета ===== */
 .inv-layout {
   display: flex;
   gap: 20px;
@@ -551,6 +551,33 @@ h3 {
   font-size: 0.72rem;
   font-weight: 700;
 }
+
+/* ===== Панель слотов экипировки в герое ===== */
+.equip-slots {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.slot-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 2px;
+  min-height: 52px;
+  background: #0a0a15;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--rarity-color, var(--border));
+  border-radius: 8px;
+}
+
+.slot-cell.filled { cursor: pointer; }
+.slot-cell.filled:hover { border-color: var(--rarity-color, var(--text-dim)); }
+.slot-emoji { font-size: 1.2rem; line-height: 1.1; }
+.slot-label { font-size: 0.62rem; color: var(--text-dim); text-align: center; }
 
 .inv-detail {
   width: 300px;

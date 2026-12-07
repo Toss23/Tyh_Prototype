@@ -7,11 +7,28 @@ function itemStats(item) {
   return out;
 }
 
+// Оружие и экипировка — общий помощник названия/пула статов
+function typeInfo(type) { return WEAPONS[type] || GEAR_TYPES[type]; }
+function statPoolFor(type) { return WEAPON_STAT_POOL[type] || GEAR_TYPES[type].pool; }
+
+// Все экипированные предметы: оружие + слоты (кольца, доспех, шлем, перчатки)
+function equippedItems() {
+  const out = [];
+  const find = id => id ? state.inventory.find(i => i.id === id) : null;
+  const w = find(state.equipped);
+  if (w) out.push(w);
+  for (const s of GEAR_SLOTS) { const it = find(state.slots[s]); if (it) out.push(it); }
+  return out;
+}
+
+// Статы суммируются по всем экипированным предметам
 function getItemStats() {
-  if (!state.equipped) return {};
-  const item = state.inventory.find(i => i.id === state.equipped);
-  if (!item) return {};
-  return itemStats(item);
+  const out = {};
+  for (const item of equippedItems()) {
+    const st = itemStats(item);
+    for (const k in st) out[k] = (out[k] || 0) + st[k];
+  }
+  return out;
 }
 function getItemStat(key) { return getItemStats()[key] || 0; }
 
@@ -65,7 +82,7 @@ function rollDropLevel() {
 
 function createWeaponItem(weaponType, rarityKey) {
   const rarity = RARITY_TIERS[rarityKey];
-  const pool = [...WEAPON_STAT_POOL[weaponType]];
+  const pool = [...statPoolFor(weaponType)];
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -79,7 +96,8 @@ function createWeaponItem(weaponType, rarityKey) {
     statTiers[k] = rolled.tier;
   });
   const item = { id: state.nextItemId++, type: weaponType, rarity: rarityKey, level: Math.min(rollDropLevel(), rarity.levelCap), baseStats: stats, statTiers };
-  const ksChance = KEYSTONE_CHANCE_DROP[rarityKey] || 0;
+  // Владение — только на оружии; удача даёт +0.5% относительного шанса за очко
+  const ksChance = WEAPONS[weaponType] ? (KEYSTONE_CHANCE_DROP[rarityKey] || 0) * (1 + getLuck() / 200) : 0;
   if (ksChance > 0 && Math.random() < ksChance) {
     item.keystone = true;
     const ks = getItemKeystone(item);
@@ -118,7 +136,7 @@ function upgradeItemBulk(id, times) {
   if (bought === 0 || state.gold < cost) return;
   state.gold -= cost;
   item.level += bought;
-  log(`⬆️ ${WEAPONS[item.type].name} → Ур.${item.level} (+${bought})`, 'level');
+  log(`⬆️ ${typeInfo(item.type).name} → Ур.${item.level} (+${bought})`, 'level');
   renderInventory();
   renderSkills();
   updateUI();
@@ -127,13 +145,24 @@ function upgradeItemBulk(id, times) {
 function equipItem(id) {
   const item = state.inventory.find(i => i.id === id);
   if (!item) return;
-  if (state.equipped === id) {
+  if (GEAR_TYPES[item.type]) {
+    // Экипировка в слот: кольца — ring1/ring2, остальное — по типу
+    if (GEAR_SLOTS.some(s => state.slots[s] === id)) {
+      for (const s of GEAR_SLOTS) if (state.slots[s] === id) state.slots[s] = null;
+      log(`⚙️ Снято: ${typeInfo(item.type).name}`, 'info');
+    } else {
+      let slot = item.type;
+      if (item.type === 'ring') slot = !state.slots.ring1 ? 'ring1' : (!state.slots.ring2 ? 'ring2' : 'ring1');
+      state.slots[slot] = id;
+      log(`⚙️ Экипировано: ${typeInfo(item.type).name}${item.type === 'ring' ? ` (слот ${slot === 'ring1' ? 1 : 2})` : ''}`, 'info');
+    }
+  } else if (state.equipped === id) {
     state.equipped = null;
     log('⚙️ Снято', 'info');
   } else {
     state.equipped = id;
     if (state.weapon !== item.type) initWeapon(item.type);
-    log(`⚙️ Экипировано: ${WEAPONS[item.type].name}`, 'info');
+    log(`⚙️ Экипировано: ${typeInfo(item.type).name}`, 'info');
   }
   // Кестон-эффекты предмета применяются через пересчёт статов
   recalcStats();
@@ -151,7 +180,7 @@ function rerollItem(id) {
   const cost = rerollCost(item);
   if (state.gold < cost) return;
   state.gold -= cost;
-  const pool = [...WEAPON_STAT_POOL[item.type]];
+  const pool = [...statPoolFor(item.type)];
   const rarity = RARITY_TIERS[item.rarity];
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -168,12 +197,12 @@ function rerollItem(id) {
   item.baseStats = newStats;
   item.statTiers = newTiers;
   // Владение с реролла: только артефакт, шанс 1%; пойманное фиксируется
-  if (item.rarity === 'artifact' && !item.keystone && Math.random() < KEYSTONE_CHANCE_REROLL) {
+  if (WEAPONS[item.type] && item.rarity === 'artifact' && !item.keystone && Math.random() < KEYSTONE_CHANCE_REROLL) {
     item.keystone = true;
     const ks = getItemKeystone(item);
     log(`✨ Реролл поймал Владение «${ks.emoji} ${ks.name}»!`, 'loot');
   }
-  log(`🎲 Перероллено: ${WEAPONS[item.type].name} (−${fmt(cost)}💰)`, 'skill');
+  log(`🎲 Перероллено: ${typeInfo(item.type).name} (−${fmt(cost)}💰)`, 'skill');
   renderInventory();
   renderSkills();
   updateUI();
@@ -185,7 +214,10 @@ function sellItem(id) {
   const item = state.inventory[idx];
   const gold = sellValue(item);
   state.gold += gold;
-  if (state.equipped === id) { state.equipped = null; recalcStats(); clampHp(); }
+  const wasEquipped = state.equipped === id || GEAR_SLOTS.some(s => state.slots[s] === id);
+  if (state.equipped === id) state.equipped = null;
+  for (const s of GEAR_SLOTS) if (state.slots[s] === id) state.slots[s] = null;
+  if (wasEquipped) { recalcStats(); clampHp(); }
   state.inventory.splice(idx, 1);
   log(`💰 Продано: +${gold}💰`, 'loot');
   renderInventory();

@@ -85,6 +85,9 @@ function tick(now) {
         dmgTaken -= absorbed;
         if (absorbed > 0) log(`🔮 Мана щита: поглощено ${absorbed} урона`, 'info');
       }
+      // Броня: процентное снижение урона с затуханием (до 70%)
+      const mit = getArmorMitigation();
+      if (mit > 0) dmgTaken = Math.max(1, Math.round(dmgTaken * (1 - mit)));
       p.hp -= dmgTaken;
       log(`Манекен бьёт: -${dmgTaken} HP`, 'dmg-in');
       if (p.hp <= 0) { onDeath(); requestAnimationFrame(tick); return; }
@@ -175,8 +178,11 @@ const DROP_UNLOCK = { common: 1, magic: 1, mythic: 2, legendary: 3, artifact: 5 
 function rollRarityByDummyLevel(level) {
   const lvl = Math.min(TUNING.dummyMaxLevel, level);
   const t = (lvl - 1) / 9;
+  // Удача: +1% к весам всех нерядовых редкостей за очко (обычный не растёт)
+  const luckMult = 1 + getLuck() / 100;
   const keys = Object.keys(DROP_WEIGHTS_L1);
-  const weights = keys.map(k => lvl < DROP_UNLOCK[k] ? 0 : DROP_WEIGHTS_L1[k] + (DROP_WEIGHTS_L10[k] - DROP_WEIGHTS_L1[k]) * t);
+  const weights = keys.map(k => lvl < DROP_UNLOCK[k] ? 0 :
+    (DROP_WEIGHTS_L1[k] + (DROP_WEIGHTS_L10[k] - DROP_WEIGHTS_L1[k]) * t) * (k === 'common' ? 1 : luckMult));
   let r = Math.random() * weights.reduce((a, b) => a + b, 0);
   for (let i = 0; i < keys.length; i++) { r -= weights[i]; if (r <= 0) return keys[i]; }
   return keys[keys.length - 1];
@@ -194,8 +200,12 @@ function rollLootByDamage(dmg) {
 function dropOneLoot() {
   const chosen = rollRarityByDummyLevel(state.dummy.level);
 
-  const types = ['sword', 'spear', 'bow', 'staff'];
-  const weaponType = types[Math.floor(Math.random() * types.length)];
+  // 70% оружия, 30% экипировки (кольца, доспех, шлем, перчатки)
+  const weaponTypes = ['sword', 'spear', 'bow', 'staff'];
+  const gearTypes = ['ring', 'armor', 'helmet', 'gloves'];
+  const weaponType = Math.random() < 0.7
+    ? weaponTypes[Math.floor(Math.random() * weaponTypes.length)]
+    : gearTypes[Math.floor(Math.random() * gearTypes.length)];
   const item = createWeaponItem(weaponType, chosen);
   const lvlTag = `ур.${item.level}`;
 
@@ -204,7 +214,7 @@ function dropOneLoot() {
     if (RARITY_TIERS[chosen].tier <= targetTier) {
       const goldGain = sellValue(item);
       state.gold += goldGain;
-      log(`💰 Автопродажа: ${RARITY_TIERS[chosen].emoji} ${WEAPONS[weaponType].name} ${lvlTag} +${goldGain}💰`, 'loot');
+      log(`💰 Автопродажа: ${RARITY_TIERS[chosen].emoji} ${typeInfo(weaponType).name} ${lvlTag} +${goldGain}💰`, 'loot');
       return;
     }
   }
@@ -213,12 +223,12 @@ function dropOneLoot() {
   if (state.inventory.length >= TUNING.maxInventory) {
     const goldGain = sellValue(item);
     state.gold += goldGain;
-    log(`🎒 Инвентарь полон — ${RARITY_TIERS[chosen].emoji} ${WEAPONS[weaponType].name} ${lvlTag} продан за ${goldGain}💰`, 'loot');
+    log(`🎒 Инвентарь полон — ${RARITY_TIERS[chosen].emoji} ${typeInfo(weaponType).name} ${lvlTag} продан за ${goldGain}💰`, 'loot');
     return;
   }
   state.inventory.push(item);
-  log(`${RARITY_TIERS[chosen].emoji} Дроп: ${WEAPONS[weaponType].name} (${RARITY_TIERS[chosen].name}, ${lvlTag})`, 'loot');
-  showToast(`${RARITY_TIERS[chosen].emoji} ${WEAPONS[weaponType].name} · <span style="color:${RARITY_TIERS[chosen].color}">${RARITY_TIERS[chosen].name} · ${lvlTag}</span>`, RARITY_TIERS[chosen].color);
+  log(`${RARITY_TIERS[chosen].emoji} Дроп: ${typeInfo(weaponType).name} (${RARITY_TIERS[chosen].name}, ${lvlTag})`, 'loot');
+  showToast(`${RARITY_TIERS[chosen].emoji} ${typeInfo(weaponType).name} · <span style="color:${RARITY_TIERS[chosen].color}">${RARITY_TIERS[chosen].name} · ${lvlTag}</span>`, RARITY_TIERS[chosen].color);
   renderInventory();
 }
 

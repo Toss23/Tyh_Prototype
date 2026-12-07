@@ -29,12 +29,18 @@ const STAT_ICONS = {
   damage: '⚔️', flatMaxHp: '❤️', str: '💪', agi: '🏃', int: '🧠',
   critChance: '💥', critDamage: '💢', attackSpeed: '⚡', manaRegen: '💧',
   attackCostReducePct: '🔽', hpRegen: '🩹', hpLeech: '🩸',
+  armor: '🛡️', luck: '🍀', resPen: '🗡️', physPct: '⚔️',
+  fireDmg: '🔥', coldDmg: '❄️', lightningDmg: '⚡',
+  firePct: '🔥', coldPct: '❄️', lightningPct: '⚡',
 };
 
 const STAT_SHORT = {
   damage: 'Урон', flatMaxHp: 'Макс. HP', str: 'СИЛ', agi: 'ЛОВ', int: 'ИНТ',
   critChance: 'Крит шанс', critDamage: 'Крит урон', attackSpeed: 'Скор. атаки',
   manaRegen: 'Реген маны', attackCostReducePct: 'Стоимость атаки', hpRegen: 'Реген HP', hpLeech: 'Вампиризм',
+  armor: 'Броня', luck: 'Удача', resPen: 'Пробитие резистов', physPct: 'Физ. урон %',
+  fireDmg: 'Урон огнём', coldDmg: 'Урон холодом', lightningDmg: 'Урон молнией',
+  firePct: 'Урон огнём %', coldPct: 'Урон холодом %', lightningPct: 'Урон молнией %',
 };
 
 function renderInventory() {
@@ -45,8 +51,8 @@ function renderInventory() {
     const item = state.inventory[i];
     if (!item) { html += '<div class="inv-cell empty"></div>'; continue; }
     const r = RARITY_TIERS[item.rarity];
-    const w = WEAPONS[item.type];
-    const isEq = state.equipped === item.id;
+    const w = typeInfo(item.type);
+    const isEq = state.equipped === item.id || GEAR_SLOTS.some(s => state.slots[s] === item.id);
     const icons = Object.keys(item.baseStats).map(k =>
       `<span title="${STAT_SHORT[k] || k} · T${(item.statTiers && item.statTiers[k]) || 7}">${STAT_ICONS[k] || '❔'}</span>`).join('');
     html += `
@@ -66,6 +72,35 @@ function renderInventory() {
     });
   });
   renderDetail();
+  renderSlots();
+}
+
+// Панель слотов в герое: оружие + 2 кольца + доспех + шлем + перчатки
+function renderSlots() {
+  const box = document.getElementById('equipSlots');
+  if (!box) return;
+  const find = id => id ? state.inventory.find(i => i.id === id) : null;
+  const defs = [{ key: 'weapon', label: typeInfo(state.weapon).name, emptyEmoji: typeInfo(state.weapon).emoji, item: find(state.equipped) }];
+  for (const s of GEAR_SLOTS) {
+    const t = typeInfo(s.indexOf('ring') === 0 ? 'ring' : s);
+    defs.push({ key: s, label: t.name, emptyEmoji: t.emoji, item: find(state.slots[s]) });
+  }
+  box.innerHTML = defs.map(d => {
+    const r = d.item ? RARITY_TIERS[d.item.rarity] : null;
+    const t = d.item ? typeInfo(d.item.type) : null;
+    const title = d.item ? `${r.name} ${t.name} · Ур.${d.item.level} — нажмите, чтобы снять` : `${d.label}: пусто`;
+    return `<div class="slot-cell${d.item ? ' filled' : ''}" data-slot="${d.key}" style="--rarity-color:${r ? r.color : 'var(--border)'}" title="${title}">
+      <span class="slot-emoji">${d.item ? r.emoji + t.emoji : d.emptyEmoji}</span>
+      <span class="slot-label">${d.label}</span>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('.slot-cell.filled').forEach(el => {
+    el.addEventListener('click', () => {
+      const key = el.dataset.slot;
+      const id = key === 'weapon' ? state.equipped : state.slots[key];
+      if (id) equipItem(id);
+    });
+  });
 }
 
 function renderDetail() {
@@ -77,8 +112,8 @@ function renderDetail() {
     return;
   }
   const r = RARITY_TIERS[item.rarity];
-  const w = WEAPONS[item.type];
-  const isEq = state.equipped === item.id;
+  const w = typeInfo(item.type);
+  const isEq = state.equipped === item.id || GEAR_SLOTS.some(s => state.slots[s] === item.id);
   const stats = itemStats(item);
   const tierOf = k => (item.statTiers && item.statTiers[k]) || 7;
   // Сортировка ячеек по тирам: T1 — лучшие, сверху вниз до T10
@@ -123,7 +158,7 @@ function renderDetail() {
     <div class="inv-detail-actions">
       <button data-act="equip" class="${isEq ? 'active' : ''}">${isEq ? '✓ Снаряжено' : '⚔️ Экипировать'}</button>
       ${upHtml}
-      <button data-act="reroll" ${state.gold < rc ? 'disabled' : ''}${item.rarity === 'artifact' && !item.keystone ? ' title="Шанс 1% поймать Владение"' : ''}>🎲 Реролл · ${fmt(rc)}💰</button>
+      <button data-act="reroll" ${state.gold < rc ? 'disabled' : ''}${WEAPONS[item.type] && item.rarity === 'artifact' && !item.keystone ? ' title="Шанс 1% поймать Владение"' : ''}>🎲 Реролл · ${fmt(rc)}💰</button>
       <button data-act="sell" class="sell">💰 Продать · ${fmt(sv)}💰</button>
     </div>`;
   box.querySelectorAll('[data-act]').forEach(btn => {
@@ -177,6 +212,10 @@ function updateUI() {
   document.getElementById('manaPerClick').textContent = p.manaPerClick;
   document.getElementById('hpRegen').textContent = fmtStat(getHpRegen());
   document.getElementById('hpLeech').textContent = fmtStat(getHpLeech() * 100) + '%';
+  const armorEl = document.getElementById('armorVal');
+  if (armorEl) armorEl.textContent = fmtStat(getArmor());
+  const luckEl = document.getElementById('luckVal');
+  if (luckEl) luckEl.textContent = fmtStat(getLuck());
   document.getElementById('statStr').textContent = p.str;
   document.getElementById('statAgi').textContent = p.agi;
   document.getElementById('statInt').textContent = p.int;
@@ -187,6 +226,17 @@ function updateUI() {
   if (regenEl) {
     const r = dummyRegen();
     regenEl.textContent = r > 0 ? `Регенерация HP ${fmt(r)}/с` : '';
+  }
+  const resEl = document.getElementById('dummyRes');
+  if (resEl) {
+    const res = dummyResistances();
+    const pen = getItemStat('resPen');
+    resEl.textContent = res > 0
+      ? `Резист стихий: 🔥❄️⚡ ${Math.round(res * 100)}%${pen > 0 ? ` (пробито ${Math.round(Math.min(res, pen) * 100)}%)` : ''}`
+      : '';
+    resEl.title = res > 0
+      ? 'Манекен сопротивляется огню, холоду и молнии. Пробитие режет это сопротивление; физический урон не страдает.'
+      : '';
   }
   document.getElementById('prevDummy').disabled = state.dummyLevel <= 1;
   document.getElementById('nextDummy').disabled = state.dummyLevel >= state.maxUnlockedDummyLevel;
@@ -260,6 +310,16 @@ function formatStatValue(key, value) {
     case 'attackCostReducePct': return '−' + fmtStat(value * 100) + '%🔽';
     case 'hpRegen': return '+' + fmtStat(value) + '🩹';
     case 'hpLeech': return '+' + fmtStat(value * 100) + '%🩸';
+    case 'armor': return '+' + fmtStat(value) + '🛡️';
+    case 'luck': return '+' + fmtStat(value) + '🍀';
+    case 'resPen': return '+' + fmtStat(value * 100) + '%🗡️';
+    case 'physPct': return '+' + fmtStat(value * 100) + '%⚔️';
+    case 'fireDmg': return '+' + fmtStat(value) + '🔥';
+    case 'coldDmg': return '+' + fmtStat(value) + '❄️';
+    case 'lightningDmg': return '+' + fmtStat(value) + '⚡';
+    case 'firePct': return '+' + fmtStat(value * 100) + '%🔥';
+    case 'coldPct': return '+' + fmtStat(value * 100) + '%❄️';
+    case 'lightningPct': return '+' + fmtStat(value * 100) + '%⚡';
     default: return '+' + fmtStat(value);
   }
 }
@@ -278,6 +338,16 @@ function statTitle(key, value) {
     attackCostReducePct: `Стоимость обычной атаки: −${fmtStat(value * 100)}%`,
     hpRegen: `Реген HP: +${fmtStat(value)}/с`,
     hpLeech: `Вампиризм: +${fmtStat(value * 100)}% от урона`,
+    armor: `Броня: +${fmtStat(value)} (снижает урон манекенов, с затуханием)`,
+    luck: `Удача: +${fmtStat(value)} (шанс редкого дропа и чуть-чуть шанс Владения)`,
+    resPen: `Пробитие сопротивления: +${fmtStat(value * 100)}% (режет стихийный резист манекенов)`,
+    physPct: `Физический урон: +${fmtStat(value * 100)}%`,
+    fireDmg: `Урон огнём: +${fmtStat(value)}`,
+    coldDmg: `Урон холодом: +${fmtStat(value)}`,
+    lightningDmg: `Урон молнией: +${fmtStat(value)}`,
+    firePct: `Урон огнём: +${fmtStat(value * 100)}%`,
+    coldPct: `Урон холодом: +${fmtStat(value * 100)}%`,
+    lightningPct: `Урон молнией: +${fmtStat(value * 100)}%`,
   };
   return map[key] || key;
 }
@@ -343,8 +413,30 @@ function buildStatTip(key) {
       if (treeFlat) rows.push(stRow('Дерево', '+' + fmtStat(treeFlat)));
       const itemFlat = getItemStat('damage');
       if (itemFlat) rows.push(stRow('Предмет', '+' + fmtStat(itemFlat)));
+      const itemPhysPct = getItemStat('physPct');
+      if (itemPhysPct) rows.push(stRow('Физ. урон % (предмет)', '+' + Math.round(itemPhysPct * 100) + '%'));
+      const ed = getElementDamage();
+      if (ed.fire > 0) rows.push(stRow('🔥 Огонь (после резиста)', fmtStat(ed.fire)));
+      if (ed.cold > 0) rows.push(stRow('❄️ Холод (после резиста)', fmtStat(ed.cold)));
+      if (ed.lightning > 0) rows.push(stRow('⚡ Молния (после резиста)', fmtStat(ed.lightning)));
+      const res = dummyResistances();
+      if (res > 0) rows.push(stRow(`Резист манекена (ур. ${state.dummy.level})`, Math.round(res * 100) + '%'));
       if (p.bonuses.dmgMult) rows.push(stRow('Бонус урона (дерево)', '+' + Math.round(p.bonuses.dmgMult * 100) + '%'));
       rows.push(stRow('Итого', fmtStat(getDamage()), 'st-total'));
+      break;
+    }
+    case 'armor': {
+      desc = 'Броня снижает урон манекенов по формуле броня/(броня+K) — каждое следующее очко даёт всё меньше (затухание). Кап: 70%.';
+      const itemArmor = getItemStat('armor');
+      if (itemArmor) rows.push(stRow('Предметы', '+' + fmtStat(itemArmor)));
+      rows.push(stRow('Снижение урона', Math.round(getArmorMitigation() * 100) + '%', 'st-total'));
+      break;
+    }
+    case 'luck': {
+      desc = 'Удача повышает веса нетривиальных редкостей дропа манекенов (+1% за очко) и чуть-чуть (+0.5%) шанс Владения на оружии.';
+      const itemLuck = getItemStat('luck');
+      if (itemLuck) rows.push(stRow('Предметы', '+' + fmtStat(itemLuck)));
+      rows.push(stRow('Шанс редких редкостей', '+' + Math.round(itemLuck) + '%', 'st-total'));
       break;
     }
     case 'attackSpeed': {

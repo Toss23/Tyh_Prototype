@@ -27,6 +27,8 @@
     </div>
     <div class="gold-line" title="Золото">💰 <span id="goldSide">0</span></div>
 
+    <div class="equip-slots" id="equipSlots"></div>
+
     <div class="stats-list">
       <div class="stats-group-title">⚔️ Урон</div>
       <div class="stat-row" data-stat="damage"><span>⚔️ Урон</span><span class="stat-val" id="damage">10</span></div>
@@ -41,11 +43,13 @@
       <div class="stats-group-title">🛡️ Защита</div>
       <div class="stat-row" data-stat="hpRegen"><span>🩹 Реген HP</span><span class="stat-val"><span id="hpRegen">0</span>/с</span></div>
       <div class="stat-row" data-stat="hpLeech"><span>🩸 Вампиризм</span><span class="stat-val" id="hpLeech">0%</span></div>
+      <div class="stat-row" data-stat="armor"><span>🛡️ Броня</span><span class="stat-val" id="armorVal">0</span></div>
 
       <div class="stats-group-title">📊 Характеристики</div>
       <div class="stat-row" data-stat="str"><span>💪 СИЛ</span><span class="stat-val" id="statStr">0</span></div>
       <div class="stat-row" data-stat="agi"><span>🏃 ЛОВ</span><span class="stat-val" id="statAgi">0</span></div>
       <div class="stat-row" data-stat="int"><span>🧠 ИНТ</span><span class="stat-val" id="statInt">0</span></div>
+      <div class="stat-row" data-stat="luck"><span>🍀 Удача</span><span class="stat-val" id="luckVal">0</span></div>
     </div>
 
     <div class="click-buff-label">🔥 Клик-бафф: <span id="clickBuff">+0%</span></div>
@@ -69,6 +73,7 @@
         <div class="dummy-title">
           <span>Манекен <strong>ур. <span id="dummyLevel">1</span></strong></span>
           <span id="dummyRegen" class="dummy-regen"></span>
+          <span id="dummyRes" class="dummy-regen"></span>
         </div>
         <button class="dummy-nav" id="nextDummy">▶</button>
       </div>

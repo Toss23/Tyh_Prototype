@@ -25,6 +25,17 @@ const WEAPONS = {
     ] },
 };
 
+// ===== Экипировка: слоты по аналогии с оружием =====
+// Кольца — два слота; доспех/шлем/перчатки — по одному.
+// Ролл статов, тиры, редкости, уровень, реролл и продажа — общая с оружием система.
+const GEAR_TYPES = {
+  ring:   { name: 'Кольцо',   emoji: '💍', pool: ['critChance', 'critDamage', 'damage', 'manaRegen', 'attackSpeed', 'luck', 'resPen'] },
+  armor:  { name: 'Доспех',   emoji: '🛡️', pool: ['flatMaxHp', 'armor', 'hpRegen', 'hpLeech', 'str', 'resPen'] },
+  helmet: { name: 'Шлем',     emoji: '⛑️', pool: ['int', 'manaRegen', 'flatMaxHp', 'attackCostReducePct', 'armor', 'luck'] },
+  gloves: { name: 'Перчатки', emoji: '🧤', pool: ['attackSpeed', 'damage', 'critChance', 'str', 'agi', 'luck'] },
+};
+const GEAR_SLOTS = ['ring1', 'ring2', 'armor', 'helmet', 'gloves'];
+
 // ===== Дерево (115 узлов, органическая раскладка в стиле PoE) =====
 // Структура: центр + 3 сектора по 120° (Воин / Разбойник / Маг).
 // От центра идут спицы к кольцам через базовые стат-ноды; между центром и кольцом 1 —
@@ -228,11 +239,13 @@ const TIER_WEIGHTS = {
   artifact:  [0, 8, 14, 18, 18, 16, 12, 7, 4, 2, 1],
 };
 
+// Оружие: физ. урон + своя стихия (меч — огонь, копьё — молния, лук — холод,
+// поножи — все три %). Броня/шлем/перчатки/кольца несут броню, удачу и пробитие.
 const WEAPON_STAT_POOL = {
-  sword: ['damage', 'flatMaxHp', 'str', 'critChance', 'attackSpeed', 'hpLeech'],
-  spear: ['damage', 'critChance', 'critDamage', 'agi', 'attackSpeed', 'hpLeech'],
-  bow:   ['damage', 'attackSpeed', 'critChance', 'agi', 'critDamage', 'hpRegen'],
-  staff: ['damage', 'manaRegen', 'critDamage', 'int', 'attackCostReducePct', 'hpRegen'],
+  sword: ['damage', 'str', 'critChance', 'attackSpeed', 'hpLeech', 'physPct', 'fireDmg'],
+  spear: ['damage', 'critChance', 'critDamage', 'agi', 'attackSpeed', 'physPct', 'lightningDmg'],
+  bow:   ['damage', 'attackSpeed', 'critChance', 'agi', 'critDamage', 'hpRegen', 'coldDmg'],
+  staff: ['damage', 'manaRegen', 'critDamage', 'int', 'firePct', 'coldPct', 'lightningPct'],
 };
 
 const STAT_RANGES = {
@@ -248,6 +261,18 @@ const STAT_RANGES = {
   int: [5, 25],
   hpRegen: [0.5, 3],
   hpLeech: [0.01, 0.05],
+  // Броня (плоское снижение урона манекенов), удача (редкость дропа),
+  // стихийный флат/проценты и пробитие сопротивления манекенов
+  armor: [20, 120],
+  luck: [2, 12],
+  fireDmg: [3, 14],
+  coldDmg: [3, 14],
+  lightningDmg: [3, 14],
+  physPct: [0.05, 0.20],
+  firePct: [0.05, 0.20],
+  coldPct: [0.05, 0.20],
+  lightningPct: [0.05, 0.20],
+  resPen: [0.02, 0.10],
 };
 
 const TUNING = {
@@ -257,6 +282,6 @@ const TUNING = {
   goldPerDamage: 0.3,
   dummyRegenFrom: 3, dummyRegenBase: 800, dummyRegenGrowth: 3.6,
   deathXpLoss: 0.05, deathXpLoss30: 0.10, deathXpLoss50: 0.20,
-  maxInventory: 12,
+  maxInventory: 20,
   maxLevel: 50,
 };
